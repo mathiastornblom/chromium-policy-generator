@@ -1,0 +1,152 @@
+# Chromium Policy Generator
+
+A small, single-file program for Windows, macOS and Linux that helps administrators build Chromium managed-policy files with tickboxes instead of hand-written JSON.
+
+Every time it starts, it downloads the official policy templates ([policy_templates.zip](https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip)) and reads the policy list inside, so new policies show up without updating the program. The zip is over 100 MB, but the program fetches only the one file it needs from it (about 3 MB). A copy of the policy list is built in, so it also works offline.
+
+The output is Linux managed-policy JSON, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/` and `/setup/chromium/recommended/`) or for a standard Linux install (`/etc/chromium/policies/…`).
+
+## Download
+
+Go to the [latest release](https://github.com/mathiastornblom/chromium-policy-generator/releases/latest) and download the file for your system:
+
+| System | File |
+| --- | --- |
+| Windows (most PCs) | `chromium-policy-generator-<version>-windows-amd64.exe` |
+| Windows on ARM | `chromium-policy-generator-<version>-windows-arm64.exe` |
+| macOS, Apple silicon (M1 and later) | `chromium-policy-generator-<version>-darwin-arm64` |
+| macOS, Intel | `chromium-policy-generator-<version>-darwin-amd64` |
+| Linux, x86-64 | `chromium-policy-generator-<version>-linux-amd64` |
+| Linux, ARM64 | `chromium-policy-generator-<version>-linux-arm64` |
+
+`SHA256SUMS.txt` in each release lists the checksums.
+
+There is nothing to install. The program is one file.
+
+## Start it
+
+**Windows:** double-click the `.exe`. If SmartScreen warns about an unknown publisher, choose *More info* → *Run anyway* (the binaries are not code-signed).
+
+**macOS:** in Terminal:
+
+```bash
+chmod +x chromium-policy-generator-*-darwin-*
+xattr -d com.apple.quarantine chromium-policy-generator-*-darwin-*
+./chromium-policy-generator-*-darwin-*
+```
+
+The `xattr` line is needed once, because the binary is not signed by Apple.
+
+**Linux:**
+
+```bash
+chmod +x chromium-policy-generator-*-linux-*
+./chromium-policy-generator-*-linux-*
+```
+
+The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only download is the policy templates. Close the window or press **Ctrl+C** to quit.
+
+## Build a policy file
+
+The screen works like a policy editor in a management console: two steps on the left, **Select Settings** and **Summary**.
+
+### 1. Select Settings
+
+- **Target version:** use the two drop-downs in the toolbar to choose the *platform* (Linux by default, or Windows, macOS, ChromeOS, all platforms) and the browser *version* your devices run, or *Latest*. Only settings supported in that version, according to each policy's "Supported on" data, are listed and exported.
+- **Find settings:** pick a category under *View by category*, or type in *Search* (press `/` to jump there, `Esc` to clear). Search covers policy names, captions, descriptions and categories. Click *Setting* in the table header to sort A–Z or Z–A.
+- **Read about a setting:** click `›` on a row to expand its description, its type and options, and the versions it is supported on.
+- **Select settings:**
+  - tick the box on a row to include it with its default value (the example from the templates, when there is one);
+  - on on/off settings, click **Enable** or **Disable** for a one-click choice;
+  - click **Edit** (or double-click the name) to open **Edit Setting**. It has *Enabled / Disabled* for on/off settings and a typed form for the others: a text box for strings, a number box for integers, a drop-down for settings with fixed options (integer or string), one value per line (or tickboxes) for lists, and a JSON box for dictionaries. *Use default value* leaves the setting out. **Save** keeps your changes and **Cancel** throws them away.
+- **Mandatory or recommended:** the *Level* column shows whether each setting can be mandatory, recommended or both. In **Edit Setting**, choose *Mandatory* (users can't change it) or *Recommended* (a default users can change). Only settings that the templates mark as "Can Be Recommended" can be recommended.
+- **Review:** the toolbar shows how many settings are selected, and each category shows its count. Tick **View selected only** to see just your selection.
+- **Next** goes to the summary. **Clear all** removes the whole selection.
+
+### 2. Summary
+
+Lists every selected setting with its value and level, with **Edit** and **Remove** on each row. On the right, choose the *Target*, check the live preview of each file, set the file names, and click **Download**. Mandatory and recommended settings go into separate files, because they go into separate folders. The footer **Download** button downloads both when both have settings.
+
+### Import an earlier file
+
+Click **Import…** at the top right, or drag a `.json` file onto the page. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
+
+Your current selection is also saved in the browser and comes back the next time you start the program.
+
+### Output format
+
+A plain JSON object of policy names and values, which is what Chromium on Linux reads:
+
+```json
+{
+  "HomepageLocation": "https://intranet.example.com",
+  "RestoreOnStartup": 4
+}
+```
+
+## Deploy to UniconOS (Unicon eLux)
+
+From Unicon's documentation (*Configuring Chromium policies* in the Unicon eLux Scout admin guide):
+
+| Level | Folder on the device |
+| --- | --- |
+| Mandatory (fixed values) | `/setup/chromium/managed/` |
+| Recommended (default values users can change) | `/setup/chromium/recommended/` |
+
+1. In the Scout Console, open **Advanced device configuration → Files** for the devices.
+2. Add the downloaded `.json` file as the source, with the matching destination, for example `/setup/chromium/managed/policies.json`.
+3. Restart the devices. Open `chrome://policy` in the browser to check the active policies.
+
+## Other Linux systems
+
+Choose *Linux, Chromium* or *Linux, Chrome* as the target in the summary. Copy the files to `/etc/chromium/policies/managed/` and `/etc/chromium/policies/recommended/` (Chromium) or `/etc/opt/chrome/policies/managed/` and `/etc/opt/chrome/policies/recommended/` (Chrome).
+
+## Command-line options
+
+```
+-addr string     address to listen on (default "127.0.0.1:8766"; port 0 picks a free port)
+-no-browser      do not open a web browser automatically
+-offline         use the built-in copy of the policy templates instead of downloading them
+-version         print the version and exit
+```
+
+If port 8766 is taken, the program picks a free port and prints the address.
+
+## Build from source
+
+Needs [Go](https://go.dev/dl/) 1.24 or newer.
+
+```bash
+go build -o chromium-policy-generator .
+```
+
+Cross-compile for another system, for example Windows:
+
+```bash
+GOOS=windows GOARCH=amd64 go build -o chromium-policy-generator.exe .
+```
+
+To refresh the built-in offline copy of the policy list:
+
+```bash
+curl -fsSL -o /tmp/policy_templates.zip https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip
+unzip -p /tmp/policy_templates.zip common/html/en-US/chrome_policy_list.html | gzip -9n > templates/chrome_policy_list.html.gz
+unzip -p /tmp/policy_templates.zip VERSION > templates/VERSION
+```
+
+### Where the policy data comes from
+
+The templates zip no longer contains `policy_templates.json`; it has Windows ADMX/ADM files and an HTML policy list per language. The program parses `common/html/en-US/chrome_policy_list.html`, which has every policy's data type, options, "Supported on" versions, supported features (such as *Can Be Recommended*), description and example values.
+
+## Releases
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`). Pushing a tag that starts with `v` builds binaries for Windows, macOS and Linux (amd64 and arm64), bundles the newest policy list as the offline copy, and publishes them with checksums on the Releases page:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled policy list in `templates/` comes from the Chromium project's policy templates and keeps its own license (BSD-style). This project is not affiliated with or endorsed by Google or Unicon.

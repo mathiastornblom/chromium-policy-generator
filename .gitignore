@@ -1,0 +1,4 @@
+/dist/
+/chromium-policy-generator
+*.exe
+.DS_Store
