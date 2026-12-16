@@ -636,15 +636,89 @@ function fillVersions(keep) {
   state.version = sel.value;
 }
 
+// ---------- download status ----------
+let pollTimer = null;
+
+const mb = (n) => (n / 1e6).toFixed(1) + " MB";
+const hostOf = (u) => { try { return new URL(u).host; } catch (_) { return u; } };
+
+function showBanner(kind, build) {
+  const b = $("dlBanner");
+  b.className = "banner " + kind;
+  b.replaceChildren();
+  build(b);
+  b.hidden = false;
+}
+
+function renderStatus(s) {
+  const b = $("dlBanner");
+  if (s.state === "downloading" || s.state === "idle") {
+    showBanner("info", (box) => {
+      const t = el("div", "b-text");
+      t.append(el("span", "b-title", `Downloading the latest policy templates from ${hostOf(s.url || "")}…`));
+      const parts = [];
+      if (s.bytes) parts.push(mb(s.bytes));
+      if (s.elapsed >= 1) parts.push(`${Math.round(s.elapsed)} s`);
+      if (parts.length) t.append(document.createTextNode(" " + parts.join(", ")));
+      if (s.elapsed > 12) t.append(el("div", "muted small", "This is taking longer than usual. If a firewall silently blocks the download, the built-in copy is used after the time-out."));
+      box.append(el("div", "spinner"), t);
+    });
+    return;
+  }
+  if (s.state === "live") { b.hidden = true; return; }
+  // state === "embedded"
+  if (s.offline) {
+    showBanner("info", (box) => {
+      box.append(el("span", "b-icon", "ⓘ"), el("div", "b-text", `Offline mode (-offline): using the built-in policy templates ${s.version}. Start without -offline to get the newest policies.`));
+    });
+    return;
+  }
+  showBanner("warn", (box) => {
+    const t = el("div", "b-text");
+    t.append(el("div", "b-title", "Could not download the latest policy templates."));
+    t.append(el("div", null, s.reason || "The download failed."));
+    t.append(el("div", null, `Using the built-in copy instead (version ${s.version}, ${s.policies} policies). Policies added after that version are missing.`));
+    const d = el("details");
+    d.append(el("summary", null, "Details and how to fix it"));
+    const ul = el("ul");
+    const li1 = el("li", null, "Allow HTTPS access to ");
+    li1.append(el("code", null, s.url), document.createTextNode(" in the firewall or proxy."));
+    const li2 = el("li", null, "Behind a proxy, start the program with the ");
+    li2.append(el("code", null, "HTTPS_PROXY"), document.createTextNode(" environment variable set, for example "), el("code", null, "HTTPS_PROXY=http://proxy.example:8080"), document.createTextNode("."));
+    ul.append(li1, li2);
+    d.append(ul);
+    if (s.detail) { const p = el("p", "muted small", "Error: "); p.append(el("code", null, s.detail)); d.append(p); }
+    t.append(d);
+    const retry = el("button", "btn-outline btn-small", "Retry");
+    retry.type = "button";
+    retry.addEventListener("click", () => $("refreshSchema").click());
+    box.append(el("span", "b-icon", "⚠"), t, retry);
+  });
+}
+
+async function pollStatus() {
+  clearTimeout(pollTimer);
+  try {
+    const s = await (await fetch("/api/status")).json();
+    renderStatus(s);
+    if (s.state === "downloading" || s.state === "idle") pollTimer = setTimeout(pollStatus, 400);
+  } catch (_) {
+    pollTimer = setTimeout(pollStatus, 1000);
+  }
+}
+
 async function loadTemplates(refresh) {
   $("schemaInfo").textContent = refresh ? "Downloading policy templates…" : "Loading policy templates…";
-  const res = await fetch("/api/templates" + (refresh ? "?refresh=1" : ""));
+  const req = fetch("/api/templates" + (refresh ? "?refresh=1" : ""));
+  setTimeout(pollStatus, 50);
+  const res = await req;
+  await pollStatus();
   if (!res.ok) throw new Error(await res.text());
   const source = res.headers.get("X-Templates-Source");
   const err = res.headers.get("X-Templates-Error");
   const data = await res.json();
-  let info = source === "live" ? `Policy templates ${data.version} (downloaded)` : `Built-in policy templates ${data.version} (offline)`;
-  if (err) info += ` · could not download the latest: ${err}`;
+  let info = source === "live" ? `Policy templates ${data.version} (downloaded)` : `Built-in policy templates ${data.version}`;
+  if (err) info += " · download failed, see the message above";
   info += ` · ${data.policies.length} policies`;
   $("schemaInfo").textContent = info;
   $("schemaInfo").title = info;

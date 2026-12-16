@@ -42,6 +42,7 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "do not open a web browser automatically")
 	offline := flag.Bool("offline", false, "do not download the policy templates; use the copy built into this program")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.StringVar(&templatesURL, "templates-url", defaultTemplatesURL, "where to download policy_templates.zip from")
 	flag.Parse()
 
 	if *showVersion {
@@ -75,6 +76,13 @@ func main() {
 			w.Header().Set("X-Templates-Error", t.fetchErr)
 		}
 		w.Write(t.json)
+	})
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		s := cache.Status()
+		s.Offline = s.Offline || *offline
+		json.NewEncoder(w).Encode(s)
 	})
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

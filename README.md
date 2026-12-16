@@ -2,7 +2,7 @@
 
 A small, single-file program for Windows, macOS and Linux that helps administrators build Chromium managed-policy files with tickboxes instead of hand-written JSON.
 
-Every time it starts, it downloads the official policy templates ([policy_templates.zip](https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip)) and reads the policy list inside, so new policies show up without updating the program. The zip is over 100 MB, but the program fetches only the one file it needs from it (about 3 MB). A copy of the policy list is built in, so it also works offline.
+Every time it starts, it downloads the official policy templates ([policy_templates.zip](https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip)) and reads the policy list inside, so new policies show up without updating the program. The zip is over 100 MB, but the program fetches only the part it needs (under 10 MB). A copy of the policy list is built in, so it also works offline.
 
 The output is Linux managed-policy JSON, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/` and `/setup/chromium/recommended/`) or for a standard Linux install (`/etc/chromium/policies/…`).
 
@@ -43,6 +43,10 @@ The `xattr` line is needed once, because the binary is not signed by Apple.
 chmod +x chromium-policy-generator-*-linux-*
 ./chromium-policy-generator-*-linux-*
 ```
+
+While the policy templates download, a bar at the top of the page shows the progress. If the download fails, for example because a firewall or proxy blocks `dl.google.com`, the DNS lookup fails or the connection times out, a warning says why, which built-in version is used instead, and how to fix it, with a **Retry** button. The same reason is printed in the terminal window.
+
+Behind a proxy, set `HTTPS_PROXY` before starting the program, for example `HTTPS_PROXY=http://proxy.example:8080 ./chromium-policy-generator-…`. On Windows, use `set HTTPS_PROXY=…` in a command prompt first.
 
 The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only download is the policy templates. Close the window or press **Ctrl+C** to quit.
 
@@ -107,6 +111,7 @@ Choose *Linux, Chromium* or *Linux, Chrome* as the target in the summary. Copy t
 -addr string     address to listen on (default "127.0.0.1:8766"; port 0 picks a free port)
 -no-browser      do not open a web browser automatically
 -offline         use the built-in copy of the policy templates instead of downloading them
+-templates-url   where to download policy_templates.zip from (default: Google's official URL), for example a local mirror
 -version         print the version and exit
 ```
 

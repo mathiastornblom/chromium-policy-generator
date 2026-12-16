@@ -4,27 +4,116 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"crypto/tls"
+	"crypto/x509"
 	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
 const (
-	templatesURL = "https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip"
-	policyList   = "common/html/en-US/chrome_policy_list.html"
+	defaultTemplatesURL = "https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip"
+	policyList          = "common/html/en-US/chrome_policy_list.html"
 )
+
+// templatesURL can be changed with -templates-url, for example to use a local mirror.
+var templatesURL = defaultTemplatesURL
+
+// downloaded counts the bytes received during the current download.
+var downloaded atomic.Int64
+
+// DownloadStatus is what the page shows about the policy templates download.
+type DownloadStatus struct {
+	State     string    `json:"state"` // idle, downloading, live, embedded
+	Offline   bool      `json:"offline"`
+	URL       string    `json:"url"`
+	Started   time.Time `json:"started,omitzero"`
+	Finished  time.Time `json:"finished,omitzero"`
+	Bytes     int64     `json:"bytes"`
+	Elapsed   float64   `json:"elapsed"` // seconds
+	Version   string    `json:"version,omitempty"`
+	Policies  int       `json:"policies,omitempty"`
+	Reason    string    `json:"reason,omitempty"` // plain-language reason the download failed
+	Detail    string    `json:"detail,omitempty"` // the technical error
+	Embedded  string    `json:"embedded,omitempty"`
+	FetchedAt time.Time `json:"fetchedAt,omitzero"`
+}
+
+func newHTTPClient(timeout time.Duration) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone() // keeps HTTPS_PROXY / HTTP_PROXY support
+	tr.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	tr.TLSHandshakeTimeout = 10 * time.Second
+	tr.ResponseHeaderTimeout = 20 * time.Second
+	return &http.Client{Timeout: timeout, Transport: tr}
+}
+
+// friendlyError explains a download error in plain language.
+func friendlyError(err error) string {
+	host := "the download server"
+	if u, e := url.Parse(templatesURL); e == nil && u.Host != "" {
+		host = u.Host
+	}
+	var dnsErr *net.DNSError
+	var certErr *tls.CertificateVerificationError
+	var unknownAuth x509.UnknownAuthorityError
+	var httpErr *httpStatusError
+	var netErr net.Error
+	switch {
+	case errors.As(err, &dnsErr):
+		return fmt.Sprintf("Could not look up %s. The computer may be offline, or DNS is blocked.", host)
+	case errors.As(err, &certErr), errors.As(err, &unknownAuth):
+		return fmt.Sprintf("The secure connection to %s was not trusted. A proxy or firewall that inspects HTTPS traffic may be in the way.", host)
+	case errors.As(err, &httpErr):
+		switch httpErr.code {
+		case http.StatusProxyAuthRequired:
+			return "A proxy server asks for a login (HTTP 407). Set HTTPS_PROXY with credentials, or download on another network."
+		case http.StatusForbidden, http.StatusUnavailableForLegalReasons:
+			return fmt.Sprintf("Access to %s was refused (HTTP %d). A proxy or web filter may be blocking it.", host, httpErr.code)
+		}
+		return fmt.Sprintf("%s answered with an error (HTTP %d).", host, httpErr.code)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Sprintf("The connection to %s was refused. A firewall may be blocking it.", host)
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+		return fmt.Sprintf("The connection to %s was cut off. A firewall or proxy may be blocking it.", host)
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+		return "There is no network route to the internet. The computer may be offline."
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return fmt.Sprintf("The connection to %s timed out. A firewall may be silently blocking it, or the network is very slow.", host)
+	case errors.Is(err, errParse):
+		return "The policy templates were downloaded but could not be read. Their format may have changed."
+	}
+	return fmt.Sprintf("The download from %s failed.", host)
+}
+
+type httpStatusError struct {
+	code int
+	url  string
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("GET %s: HTTP %d %s", e.url, e.code, http.StatusText(e.code))
+}
+
+var errParse = errors.New("could not parse the policy list")
 
 //go:embed templates/chrome_policy_list.html.gz
 var embeddedList []byte
 
 type templatesCache struct {
+	stMu   sync.Mutex
+	status DownloadStatus
+
 	mu        sync.Mutex
 	json      []byte
 	source    string // "live" or "embedded"
@@ -49,17 +138,26 @@ func (c *templatesCache) get(offline, refresh bool) (templatesResult, error) {
 		return c.result(), nil
 	}
 	c.fetchErr = ""
+	var reason, detail string
 	if !offline {
 		start := time.Now()
+		downloaded.Store(0)
+		c.setStatus(func(s *DownloadStatus) {
+			*s = DownloadStatus{State: "downloading", URL: templatesURL, Started: start}
+		})
 		t, err := fetchLive()
 		if err == nil {
 			if err = c.store(t, "live"); err == nil {
-				log.Printf("downloaded policy templates %s (%d policies) in %s", t.Version, len(t.Policies), time.Since(start).Round(time.Millisecond))
+				log.Printf("downloaded policy templates %s (%d policies, %.1f MB) in %s", t.Version, len(t.Policies), float64(downloaded.Load())/1e6, time.Since(start).Round(time.Millisecond))
+				c.setStatus(func(s *DownloadStatus) {
+					s.State, s.Finished, s.Version, s.Policies, s.FetchedAt = "live", time.Now(), t.Version, len(t.Policies), time.Now()
+				})
 				return c.result(), nil
 			}
 		}
-		c.fetchErr = err.Error()
-		log.Printf("could not download the policy templates, using the built-in copy: %v", err)
+		reason, detail = friendlyError(err), err.Error()
+		c.fetchErr = reason
+		log.Printf("could not download the policy templates, using the built-in copy: %s (%v)", reason, err)
 	}
 	t, err := embeddedTemplates()
 	if err != nil {
@@ -68,7 +166,36 @@ func (c *templatesCache) get(offline, refresh bool) (templatesResult, error) {
 	if err := c.store(t, "embedded"); err != nil {
 		return templatesResult{}, err
 	}
+	c.setStatus(func(s *DownloadStatus) {
+		s.State, s.Offline, s.URL, s.Finished = "embedded", offline, templatesURL, time.Now()
+		s.Reason, s.Detail, s.Version, s.Policies = reason, detail, t.Version, len(t.Policies)
+	})
 	return c.result(), nil
+}
+
+func (c *templatesCache) setStatus(f func(*DownloadStatus)) {
+	c.stMu.Lock()
+	defer c.stMu.Unlock()
+	f(&c.status)
+}
+
+// Status reports the download state without waiting for a download to finish.
+func (c *templatesCache) Status() DownloadStatus {
+	c.stMu.Lock()
+	defer c.stMu.Unlock()
+	s := c.status
+	if s.State == "" {
+		s.State = "idle"
+	}
+	s.Bytes = downloaded.Load()
+	if !s.Started.IsZero() {
+		end := s.Finished
+		if end.IsZero() || s.State == "downloading" {
+			end = time.Now()
+		}
+		s.Elapsed = end.Sub(s.Started).Seconds()
+	}
+	return s
 }
 
 func (c *templatesCache) store(t *Templates, source string) error {
@@ -96,15 +223,28 @@ func embeddedTemplates() (*Templates, error) {
 	return ParsePolicyList(doc)
 }
 
+func parseOrWrap(doc []byte) (*Templates, error) {
+	t, err := ParsePolicyList(doc)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errParse, err)
+	}
+	return t, nil
+}
+
 // fetchLive downloads the policy templates zip and parses the English policy list.
 // The zip is over 100 MB, so it reads only the one file it needs with HTTP range
 // requests, and falls back to a full download if the server does not allow that.
 func fetchLive() (*Templates, error) {
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := newHTTPClient(60 * time.Second)
 	ra, size, err := newRangeReader(client, templatesURL)
 	var zr *zip.Reader
 	if err == nil {
 		zr, err = zip.NewReader(ra, size)
+	}
+	var hs *httpStatusError
+	if err != nil && (errors.As(err, &hs) && hs.code != http.StatusOK && hs.code != http.StatusRequestedRangeNotSatisfiable || isNetworkError(err)) {
+		// The server could not be reached at all; a full download would fail the same way.
+		return nil, err
 	}
 	if err != nil {
 		log.Printf("range download not possible (%v), downloading the whole zip", err)
@@ -131,9 +271,9 @@ func fetchLive() (*Templates, error) {
 		if err != nil {
 			return nil, err
 		}
-		return ParsePolicyList(doc)
+		return parseOrWrap(doc)
 	}
-	return nil, fmt.Errorf("%s not found in the zip", policyList)
+	return nil, fmt.Errorf("%w: %s not found in the zip", errParse, policyList)
 }
 
 // rangeReader is an io.ReaderAt over HTTP range requests, reading ahead in
@@ -161,7 +301,7 @@ func newRangeReader(client *http.Client, url string) (*rangeReader, int64, error
 	if _, err := fmt.Sscanf(resp.Header.Get("Content-Range"), "bytes %d-%d/%d", &start, &end, &total); err != nil {
 		return nil, 0, fmt.Errorf("bad Content-Range %q", resp.Header.Get("Content-Range"))
 	}
-	if r.buf, err = io.ReadAll(resp.Body); err != nil {
+	if r.buf, err = io.ReadAll(countingReader{resp.Body}); err != nil {
 		return nil, 0, err
 	}
 	r.size, r.bufOff = total, start
@@ -181,7 +321,7 @@ func (r *rangeReader) do(rng string) (*http.Response, error) {
 	}
 	if resp.StatusCode != http.StatusPartialContent {
 		resp.Body.Close()
-		return nil, fmt.Errorf("GET %s with Range: %s", r.url, resp.Status)
+		return nil, &httpStatusError{code: resp.StatusCode, url: r.url}
 	}
 	return resp, nil
 }
@@ -204,7 +344,7 @@ func (r *rangeReader) ReadAt(p []byte, off int64) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		buf, err := io.ReadAll(resp.Body)
+		buf, err := io.ReadAll(countingReader{resp.Body})
 		resp.Body.Close()
 		if err != nil {
 			return n, err
@@ -221,7 +361,7 @@ func (r *rangeReader) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func downloadToTemp(url string) (*os.File, int64, error) {
-	client := &http.Client{Timeout: 15 * time.Minute}
+	client := newHTTPClient(15 * time.Minute)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, 0, err
@@ -233,13 +373,13 @@ func downloadToTemp(url string) (*os.File, int64, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("GET %s: %s", url, resp.Status)
+		return nil, 0, &httpStatusError{code: resp.StatusCode, url: url}
 	}
 	f, err := os.CreateTemp("", "policy_templates-*.zip")
 	if err != nil {
 		return nil, 0, err
 	}
-	n, err := io.Copy(f, io.LimitReader(resp.Body, 1<<30))
+	n, err := io.Copy(f, io.LimitReader(countingReader{resp.Body}, 1<<30))
 	if err != nil {
 		f.Close()
 		os.Remove(f.Name())
@@ -251,4 +391,23 @@ func downloadToTemp(url string) (*os.File, int64, error) {
 		return nil, 0, errors.New("download is not a zip file")
 	}
 	return f, n, nil
+}
+
+// countingReader adds the bytes it reads to the download counter.
+type countingReader struct{ r io.Reader }
+
+func (c countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	downloaded.Add(int64(n))
+	return n, err
+}
+
+// isNetworkError reports errors where the server could not be reached at all.
+func isNetworkError(err error) bool {
+	var netErr net.Error
+	var dnsErr *net.DNSError
+	var certErr *tls.CertificateVerificationError
+	var unknownAuth x509.UnknownAuthorityError
+	return errors.As(err, &netErr) || errors.As(err, &dnsErr) || errors.As(err, &certErr) || errors.As(err, &unknownAuth) ||
+		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET)
 }
