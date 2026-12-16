@@ -6,7 +6,8 @@ const DOCS = "https://chromeenterprise.google/policies/#";
 const STORE = "cpg-state-v1";
 const PLATFORMS = { linux: "Linux", windows: "Windows", mac: "macOS", chromeos: "ChromeOS", android: "Android", ios: "iOS", fuchsia: "Fuchsia", all: "All platforms" };
 const TARGETS = {
-  unicon: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/recommended/" },
+  // On UniconOS every Chromium policy file goes to /setup/chromium/managed/.
+  unicon: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/managed/", managedOnly: true },
   chromium: { managed: "/etc/chromium/policies/managed/", recommended: "/etc/chromium/policies/recommended/" },
   chrome: { managed: "/etc/opt/chrome/policies/managed/", recommended: "/etc/opt/chrome/policies/recommended/" },
 };
@@ -477,10 +478,12 @@ function buildOutput() {
     const p = policies.get(name);
     if (!p.enabled) continue;
     if (!p.supported) { warnings.push(name); continue; }
-    files[p.level][name] = p.value;
+    files[oneFile() ? "mandatory" : p.level][name] = p.value;
   }
   return { files, warnings };
 }
+
+const oneFile = () => $("fileMode").value === "one";
 
 const fileText = (obj) => JSON.stringify(obj, null, 2) + "\n";
 
@@ -520,20 +523,34 @@ function renderSummary() {
   $("summaryEmpty").hidden = rows.length > 0;
 
   const t = TARGETS[$("target").value];
+  const one = oneFile();
   const nm = Object.keys(files.mandatory).length;
   const nr = Object.keys(files.recommended).length;
+  const recSelected = rows.filter((p) => p.supported && p.level === "recommended").length;
+  const titleM = $("titleManaged");
+  titleM.replaceChildren(document.createTextNode(one ? "Policy file " : "Mandatory "));
+  if (!one) titleM.append(el("span", "tag man", "mandatory"));
+  $("filenameManaged").title = one ? "File name" : "File name for the mandatory settings";
   $("previewManaged").textContent = fileText(files.mandatory);
   $("previewRecommended").textContent = fileText(files.recommended);
   $("pathManaged").textContent = `Copy to ${t.managed}${fileName("mandatory")}`;
   $("pathRecommended").textContent = `Copy to ${t.recommended}${fileName("recommended")}`;
   $("outManaged").classList.toggle("empty-file", nm === 0);
   $("outRecommended").classList.toggle("empty-file", nr === 0);
-  $("outRecommended").hidden = nr === 0 && nm > 0;
-  $("downloadHint").textContent = nm && nr ? "Downloads both files." : "";
+  $("outRecommended").hidden = one || (nr === 0 && nm > 0);
+  $("downloadHint").textContent = !one && nm && nr ? "Downloads both files." : "";
+  $("targetNote").textContent = t.managedOnly
+    ? "Upload every file to /setup/chromium/managed/ on the devices with Scout (Files configured for transfer). You can upload one file or several; they all go in the same folder."
+    : "Chromium reads mandatory settings from the managed folder and recommended settings from the recommended folder.";
 
   const msgs = [];
+  if ((t.managedOnly || one) && recSelected) {
+    msgs.push({ level: "warn", text: t.managedOnly
+      ? `${recSelected} setting(s) are marked Recommended, but every file in /setup/chromium/managed/ is applied as mandatory, so users can't change them.`
+      : `${recSelected} setting(s) are marked Recommended, but in one file they are applied with the level of the folder you copy it to. Choose separate files to keep the levels apart.` });
+  }
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
-  msgs.push({ level: "ok", text: `${nm} mandatory and ${nr} recommended settings.` });
+  msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
   showMessages(msgs);
 }
 
@@ -621,7 +638,7 @@ function save() {
     const sel = {};
     for (const p of policies.values()) if (p.enabled) sel[p.name] = { v: p.value, l: p.level };
     localStorage.setItem(STORE, JSON.stringify({
-      platform: state.platform, version: state.version, target: $("target").value,
+      platform: state.platform, version: state.version, target: $("target").value, fileMode: $("fileMode").value,
       fileManaged: $("filenameManaged").value, fileRecommended: $("filenameRecommended").value, sel,
     }));
   } catch (_) { /* storage may be unavailable */ }
@@ -765,6 +782,7 @@ function wire() {
     renderTable();
   });
   $("target").addEventListener("change", () => { renderSummary(); save(); });
+  $("fileMode").addEventListener("change", () => { renderSummary(); save(); });
   for (const id of ["filenameManaged", "filenameRecommended"]) {
     $(id).addEventListener("input", renderSummary);
     $(id).addEventListener("change", save);
@@ -833,6 +851,7 @@ function wire() {
   if (saved.platform && PLATFORMS[saved.platform]) { state.platform = saved.platform; $("platform").value = saved.platform; }
   if (saved.version) state.version = saved.version;
   if (saved.target && TARGETS[saved.target]) $("target").value = saved.target;
+  if (saved.fileMode === "one" || saved.fileMode === "split") $("fileMode").value = saved.fileMode;
   if (saved.fileManaged) $("filenameManaged").value = saved.fileManaged;
   if (saved.fileRecommended) $("filenameRecommended").value = saved.fileRecommended;
   try {

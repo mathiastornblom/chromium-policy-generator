@@ -4,7 +4,7 @@ A small, single-file program for Windows, macOS and Linux that helps administrat
 
 Every time it starts, it downloads the official policy templates ([policy_templates.zip](https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip)) and reads the policy list inside, so new policies show up without updating the program. The zip is over 100 MB, but the program fetches only the part it needs (under 10 MB). A copy of the policy list is built in, so it also works offline.
 
-The output is Linux managed-policy JSON, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/` and `/setup/chromium/recommended/`) or for a standard Linux install (`/etc/chromium/policies/…`).
+The output is Linux managed-policy JSON, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/`) or for a standard Linux install (`/etc/chromium/policies/…`).
 
 ## Download
 
@@ -67,13 +67,19 @@ The screen works like a policy editor in a management console: two steps on the 
   - tick the box on a row to include it with its default value (the example from the templates, when there is one);
   - on on/off settings, click **Enable** or **Disable** for a one-click choice;
   - click **Edit** (or double-click the name) to open **Edit Setting**. It has *Enabled / Disabled* for on/off settings and a typed form for the others: a text box for strings, a number box for integers, a drop-down for settings with fixed options (integer or string), one value per line (or tickboxes) for lists, and a JSON box for dictionaries. *Use default value* leaves the setting out. **Save** keeps your changes and **Cancel** throws them away.
-- **Mandatory or recommended:** the *Level* column shows whether each setting can be mandatory, recommended or both. In **Edit Setting**, choose *Mandatory* (users can't change it) or *Recommended* (a default users can change). Only settings that the templates mark as "Can Be Recommended" can be recommended.
+- **Mandatory or recommended:** the *Level* column shows whether each setting can be mandatory, recommended or both. In **Edit Setting**, choose *Mandatory* (users can't change it) or *Recommended* (a default users can change). Only settings that the templates mark as "Can Be Recommended" can be recommended. This matters for standard Linux installs, which have a separate recommended folder. On UniconOS every file goes to `/setup/chromium/managed/`, so every setting is applied as mandatory there.
 - **Review:** the toolbar shows how many settings are selected, and each category shows its count. Tick **View selected only** to see just your selection.
 - **Next** goes to the summary. **Clear all** removes the whole selection.
 
 ### 2. Summary
 
-Lists every selected setting with its value and level, with **Edit** and **Remove** on each row. On the right, choose the *Target*, check the live preview of each file, set the file names, and click **Download**. Mandatory and recommended settings go into separate files, because they go into separate folders. The footer **Download** button downloads both when both have settings.
+Lists every selected setting with its value and level, with **Edit** and **Remove** on each row. On the right:
+
+- **Target:** *UniconOS* (default), *Linux, Chromium* or *Linux, Chrome*. The summary shows where to copy each file.
+- **Files:** *One file with all settings* (default), or *Separate files for mandatory and recommended settings*.
+- Check the live preview, set the file name, and click **Download** (or **Copy**). With separate files, the footer **Download** button downloads both.
+
+A warning appears when settings marked *Recommended* would be applied as mandatory, for example on UniconOS.
 
 ### Import an earlier file
 
@@ -94,20 +100,17 @@ A plain JSON object of policy names and values, which is what Chromium on Linux 
 
 ## Deploy to UniconOS (Unicon eLux)
 
-From Unicon's documentation (*Configuring Chromium policies* in the Unicon eLux Scout admin guide):
+On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. You can upload one file with all settings, or several files (for example one per topic); they all go in the same folder, and Chromium combines them. Settings in this folder are applied as mandatory, so users can't change them.
 
-| Level | Folder on the device |
-| --- | --- |
-| Mandatory (fixed values) | `/setup/chromium/managed/` |
-| Recommended (default values users can change) | `/setup/chromium/recommended/` |
-
-1. In the Scout Console, open **Advanced device configuration → Files** for the devices.
-2. Add the downloaded `.json` file as the source, with the matching destination, for example `/setup/chromium/managed/policies.json`.
+1. In the Scout Console, open **Advanced device configuration → Files** (*Files configured for transfer*) for the devices.
+2. Add each downloaded `.json` file as a source, with a destination in `/setup/chromium/managed/`, for example `/setup/chromium/managed/policies.json`.
 3. Restart the devices. Open `chrome://policy` in the browser to check the active policies.
+
+Don't put the same policy in two files with different values: Chromium does not say which one wins.
 
 ## Other Linux systems
 
-Choose *Linux, Chromium* or *Linux, Chrome* as the target in the summary. Copy the files to `/etc/chromium/policies/managed/` and `/etc/chromium/policies/recommended/` (Chromium) or `/etc/opt/chrome/policies/managed/` and `/etc/opt/chrome/policies/recommended/` (Chrome).
+Choose *Linux, Chromium* or *Linux, Chrome* as the target in the summary, and *Separate files* if you use recommended settings. Copy the files to `/etc/chromium/policies/managed/` and `/etc/chromium/policies/recommended/` (Chromium) or `/etc/opt/chrome/policies/managed/` and `/etc/opt/chrome/policies/recommended/` (Chrome).
 
 ## Command-line options
 

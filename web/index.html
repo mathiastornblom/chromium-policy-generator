@@ -86,15 +86,22 @@
             <div class="box">
               <label>Target
                 <select id="target">
-                  <option value="unicon">UniconOS (/setup/chromium/…)</option>
+                  <option value="unicon">UniconOS (/setup/chromium/managed/)</option>
                   <option value="chromium">Linux, Chromium (/etc/chromium/policies/…)</option>
                   <option value="chrome">Linux, Chrome (/etc/opt/chrome/policies/…)</option>
                 </select>
               </label>
+              <label>Files
+                <select id="fileMode">
+                  <option value="one">One file with all settings</option>
+                  <option value="split">Separate files for mandatory and recommended settings</option>
+                </select>
+              </label>
+              <p id="targetNote" class="hint"></p>
             </div>
             <div id="messages"></div>
             <div class="outfile" id="outManaged">
-              <h3>Mandatory <span class="tag man">managed</span></h3>
+              <h3 id="titleManaged">Mandatory <span class="tag man">managed</span></h3>
               <div class="path" id="pathManaged"></div>
               <div class="row">
                 <input id="filenameManaged" type="text" value="chromium-policies.json" title="File name">
