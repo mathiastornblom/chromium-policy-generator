@@ -44,11 +44,15 @@ chmod +x chromium-policy-generator-*-linux-*
 ./chromium-policy-generator-*-linux-*
 ```
 
-While the policy templates download, a bar at the top of the page shows the progress. If the download fails, for example because a firewall or proxy blocks `dl.google.com`, the DNS lookup fails or the connection times out, a warning says why, which built-in version is used instead, and how to fix it, with a **Retry** button. The same reason is printed in the terminal window.
+The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only download is the policy templates. To quit, press **Ctrl+C** in the terminal window (or close that window); closing the browser tab leaves the program running.
+
+### Policy templates download
+
+When the program starts, it downloads the policy templates in the background, and a bar at the top of the page shows the progress. If the download fails, for example because a firewall or proxy blocks `dl.google.com`, the DNS lookup fails or the connection times out, a warning says why, which built-in version is used instead, and how to fix it, with a **Retry** button. The same reason is printed in the terminal window.
 
 Behind a proxy, set `HTTPS_PROXY` before starting the program, for example `HTTPS_PROXY=http://proxy.example:8080 ./chromium-policy-generator-…`. On Windows, use `set HTTPS_PROXY=…` in a command prompt first.
 
-The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only download is the policy templates. Close the window or press **Ctrl+C** to quit.
+Click **Refresh** at the top right to download the templates again at any time.
 
 ## Build a policy file
 
@@ -58,7 +62,7 @@ The screen works like a policy editor in a management console: two steps on the 
 
 - **Target version:** use the two drop-downs in the toolbar to choose the *platform* (Linux by default, or Windows, macOS, ChromeOS, all platforms) and the browser *version* your devices run, or *Latest*. Only settings supported in that version, according to each policy's "Supported on" data, are listed and exported.
 - **Find settings:** pick a category under *View by category*, or type in *Search* (press `/` to jump there, `Esc` to clear). Search covers policy names, captions, descriptions and categories. Click *Setting* in the table header to sort A–Z or Z–A.
-- **Read about a setting:** click `›` on a row to expand its description, its type and options, and the versions it is supported on.
+- **Read about a setting:** click `›` on a row to expand its description, its type and options, the versions it is supported on, and a link to the online policy documentation. Deprecated policies are marked *deprecated*.
 - **Select settings:**
   - tick the box on a row to include it with its default value (the example from the templates, when there is one);
   - on on/off settings, click **Enable** or **Disable** for a one-click choice;
@@ -73,9 +77,9 @@ Lists every selected setting with its value and level, with **Edit** and **Remov
 
 ### Import an earlier file
 
-Click **Import…** at the top right, or drag a `.json` file onto the page. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
+Click **Import…** at the top right, or drag a `.json` file onto the page. Both a plain policy file and one wrapped in `{"policies": …}` are accepted. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
 
-Your current selection is also saved in the browser and comes back the next time you start the program.
+Your current selection, version and file names are also saved in the browser and come back the next time you start the program. They are saved per address, so if the program had to pick another port because 8766 was busy, start it again when the port is free, or import your file.
 
 ### Output format
 
