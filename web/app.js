@@ -261,12 +261,18 @@ function buildRow(p) {
   const tdV = el("td", "c-value");
   const tdL = el("td", "c-level");
   const tdA = el("td", "c-actions");
-  const quick = el("button", "btn-link");
-  quick.type = "button";
-  quick.hidden = p.def.type !== "boolean";
+  const isBool = p.def.type === "boolean";
+  const qOn = el("button", "btn-link", "Enable");
+  qOn.type = "button";
+  qOn.title = "Include this setting, set to true";
+  qOn.hidden = !isBool;
+  const qOff = el("button", "btn-link", "Disable");
+  qOff.type = "button";
+  qOff.title = "Include this setting, set to false";
+  qOff.hidden = !isBool;
   const edit = el("button", "btn-link", "Edit");
   edit.type = "button";
-  tdA.append(quick, edit);
+  tdA.append(qOn, qOff, edit);
   tr.append(tdC, tdE, tdN, tdV, tdL, tdA);
 
   const detail = el("tr", "detail");
@@ -277,7 +283,7 @@ function buildRow(p) {
   dtd.append(dt);
   detail.append(el("td"), el("td"), dtd);
 
-  Object.assign(p, { tr, detail, cb, valueCell: tdV, levelCell: tdL, quick });
+  Object.assign(p, { tr, detail, cb, valueCell: tdV, levelCell: tdL, qOn, qOff });
 
   cb.addEventListener("change", () => {
     p.enabled = cb.checked;
@@ -292,13 +298,14 @@ function buildRow(p) {
   });
   tdN.addEventListener("dblclick", () => openEditor(p));
   edit.addEventListener("click", () => openEditor(p));
-  quick.addEventListener("click", () => {
-    // Boolean policies get a one-click Enable / Disable.
-    const now = p.enabled && p.value === true;
-    p.value = !now;
+  // Boolean policies get one-click Enable and Disable, each setting a fixed value.
+  const setBool = (v) => {
+    p.value = v;
     p.enabled = true;
     changed();
-  });
+  };
+  qOn.addEventListener("click", () => setBool(true));
+  qOff.addEventListener("click", () => setBool(false));
 }
 
 function levelInfo(def) {
@@ -349,7 +356,12 @@ function refreshRow(p) {
     p.levelCell.append(el("span", "muted small", levelInfo(p.def)));
   }
   p.levelCell.title = levelInfo(p.def);
-  if (p.def.type === "boolean") p.quick.textContent = p.enabled && p.value === true ? "Disable" : "Enable";
+  if (p.def.type === "boolean") {
+    // Hide the button for the value already set; show both when not configured.
+    // visibility keeps the other button from shifting sideways.
+    p.qOn.style.visibility = p.enabled && p.value === true ? "hidden" : "";
+    p.qOff.style.visibility = p.enabled && p.value === false ? "hidden" : "";
+  }
 }
 
 // ---------- filtering & table ----------
