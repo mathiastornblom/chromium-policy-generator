@@ -133,11 +133,12 @@ table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .c-name { width: 46%; }
 .c-level { width: 130px; }
 .grid td.c-level { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.c-actions { width: 190px; text-align: right !important; white-space: nowrap; }
+.c-actions { width: 150px; text-align: right !important; white-space: nowrap; }
 .grid td.c-name, .grid td.c-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid td.c-value { color: var(--muted); }
 .grid tr.on td.c-value { color: var(--text); }
 .c-actions .btn-link { margin-left: .9rem; }
+.c-actions.off { visibility: hidden; }
 .sort { background: none; border: none; font-weight: 600; cursor: pointer; padding: 0; }
 .exp { background: none; border: 1px solid transparent; cursor: pointer; width: 22px; height: 22px; border-radius: 3px; color: var(--text); transition: transform .12s; }
 .exp:hover { border-color: var(--border); }
