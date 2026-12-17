@@ -277,7 +277,7 @@ function buildRow(p) {
   dtd.append(dt);
   detail.append(el("td"), el("td"), dtd);
 
-  Object.assign(p, { tr, detail, cb, valueCell: tdV, levelCell: tdL, quick });
+  Object.assign(p, { tr, detail, cb, valueCell: tdV, levelCell: tdL, actions: tdA, quick });
 
   cb.addEventListener("change", () => {
     p.enabled = cb.checked;
@@ -293,10 +293,8 @@ function buildRow(p) {
   tdN.addEventListener("dblclick", () => openEditor(p));
   edit.addEventListener("click", () => openEditor(p));
   quick.addEventListener("click", () => {
-    // Boolean policies get a one-click Enable / Disable.
-    const now = p.enabled && p.value === true;
-    p.value = !now;
-    p.enabled = true;
+    // Boolean policies flip between Enabled and Disabled in one click.
+    p.value = p.value !== true;
     changed();
   });
 }
@@ -349,7 +347,10 @@ function refreshRow(p) {
     p.levelCell.append(el("span", "muted small", levelInfo(p.def)));
   }
   p.levelCell.title = levelInfo(p.def);
-  if (p.def.type === "boolean") p.quick.textContent = p.enabled && p.value === true ? "Disable" : "Enable";
+  // Actions show only on selected rows.
+  // A boolean's quick button offers the opposite of the current value.
+  p.actions.classList.toggle("off", !p.enabled);
+  if (p.def.type === "boolean") p.quick.textContent = p.value === true ? "Disable" : "Enable";
 }
 
 // ---------- filtering & table ----------
