@@ -68,6 +68,7 @@ The screen works like a policy editor in a management console: two steps on the 
   - on on/off settings, click **Enable** or **Disable** for a one-click choice;
   - click **Edit** (or double-click the name) to open **Edit Setting**. It has *Enabled / Disabled* for on/off settings and a typed form for the others: a text box for strings, a number box for integers, a drop-down for settings with fixed options (integer or string), one value per line (or tickboxes) for lists, and a JSON box for dictionaries. *Use default value* leaves the setting out. **Save** keeps your changes and **Cancel** throws them away.
 - **Mandatory or recommended:** the *Level* column shows whether each setting can be mandatory, recommended or both. In **Edit Setting**, choose *Mandatory* (users can't change it) or *Recommended* (a default users can change). Only settings that the templates mark as "Can Be Recommended" can be recommended. This matters for standard Linux installs, which have a separate recommended folder. On UniconOS every file goes to `/setup/chromium/managed/`, so every setting is applied as mandatory there.
+- **Conflicting settings:** some settings have no effect while another setting is selected, for example *DefaultDownloadDirectory* when *DownloadDirectory* is set, *AutoplayAllowlist* when *AutoplayAllowed* is Enabled, or a deprecated policy when its replacement is set. Such a row is greyed out with a padlock and can't be ticked. Hover over it to see which setting blocks it and the sentence from the policy description that says so. A setting you had already selected stays selected but greyed, so you can untick it or change the other setting.
 - **Review:** the toolbar shows how many settings are selected, and each category shows its count. Tick **View selected only** to see just your selection.
 - **Next** goes to the summary. **Clear all** removes the whole selection.
 
@@ -79,7 +80,7 @@ Lists every selected setting with its value and level, with **Edit** and **Remov
 - **Files:** *One file with all settings* (default), or *Separate files for mandatory and recommended settings*.
 - Check the live preview, set the file name, and click **Download** (or **Copy**). With separate files, the footer **Download** button downloads both.
 
-A warning appears when settings marked *Recommended* would be applied as mandatory, for example on UniconOS.
+A warning appears when settings marked *Recommended* would be applied as mandatory, for example on UniconOS, and when a selected setting has no effect because another selected setting overrides it.
 
 ### Import an earlier file
 
@@ -149,6 +150,8 @@ unzip -p /tmp/policy_templates.zip VERSION > templates/VERSION
 ### Where the policy data comes from
 
 The templates zip no longer contains `policy_templates.json`; it has Windows ADMX/ADM files and an HTML policy list per language. The program parses `common/html/en-US/chrome_policy_list.html`, which has every policy's data type, options, "Supported on" versions, supported features (such as *Can Be Recommended*), description and example values.
+
+The conflict rules are read from the policy descriptions each time the list is parsed, so a newly downloaded list brings its own rules. The program looks for sentences such as "This policy has no effect if X is set", "If X is set to Disabled, this policy is ignored", "X overrides this policy" and "This policy is deprecated, please use X instead". Rules that only apply to some URLs or some values of a list are left out, so a lock always means the whole setting is ignored.
 
 ## Releases
 

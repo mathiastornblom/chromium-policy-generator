@@ -25,6 +25,7 @@ type Policy struct {
 	Deprecated    bool           `json:"deprecated"`
 	Features      map[string]any `json:"features,omitempty"`
 	AtomicGroup   string         `json:"atomicGroup,omitempty"`
+	Locks         []Lock         `json:"locks,omitempty"` // other policies that make this one have no effect
 }
 
 // EnumItem is one allowed value of an int-enum or string-enum policy.
@@ -94,6 +95,7 @@ func ParsePolicyList(doc []byte) (*Templates, error) {
 		return nil, errors.New("policy list has too few policies; the file format may have changed")
 	}
 	sort.Slice(t.Policies, func(a, b int) bool { return t.Policies[a].Name < t.Policies[b].Name })
+	addLocks(t.Policies)
 	return t, nil
 }
 
