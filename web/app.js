@@ -257,6 +257,10 @@ function buildRow(p) {
     tdN.append(t);
   }
   tdN.append(el("span", "caption", p.def.caption));
+  const lock = el("span", "lock");
+  lock.innerHTML = LOCK_SVG;
+  lock.hidden = true;
+  tdN.prepend(lock);
 
   const tdV = el("td", "c-value");
   const tdL = el("td", "c-level");
@@ -277,9 +281,13 @@ function buildRow(p) {
   dtd.append(dt);
   detail.append(el("td"), el("td"), dtd);
 
-  Object.assign(p, { tr, detail, cb, valueCell: tdV, levelCell: tdL, actions: tdA, quick });
+  Object.assign(p, { tr, detail, cb, lock, nameCell: tdN, dt, valueCell: tdV, levelCell: tdL, actions: tdA, quick });
+  tr.addEventListener("mouseenter", (e) => showLockTip(p, e));
+  tr.addEventListener("mousemove", moveLockTip);
+  tr.addEventListener("mouseleave", hideLockTip);
 
   cb.addEventListener("change", () => {
+    if (cb.checked && lockHits(p).length) { cb.checked = false; return; }
     p.enabled = cb.checked;
     if (p.enabled && p.value === undefined) p.value = defaultValue(p.def);
     changed();
@@ -317,6 +325,9 @@ function fillDescription(box, p, short) {
       box.append(el("p", null, para));
     }
   }
+  const hits = lockHits(p);
+  if (hits.length) box.append(el("p", "msg warn", lockMessage(hits)));
+  else if (def.locks) box.append(el("p", "muted", "Has no effect when: " + def.locks.map(lockCondition).join(" · ")));
   const meta = [`Type: ${typeLabel(def)}`, levelInfo(def)];
   if (def.features && "Dynamic Policy Refresh" in def.features) meta.push(def.features["Dynamic Policy Refresh"] ? "applies without restart" : "browser restart needed");
   if (def.features && "Per Profile" in def.features) meta.push(def.features["Per Profile"] ? "per profile" : "browser-wide");
@@ -339,6 +350,17 @@ function refreshRow(p) {
   const s = summarize(p);
   p.valueCell.textContent = s.text;
   p.valueCell.title = s.title;
+  // A setting that another selected setting switches off is greyed out and locked.
+  // It can still be unticked or edited if it was selected before the conflict.
+  const locked = lockHits(p).length > 0;
+  const wasLocked = p.tr.classList.contains("locked");
+  p.tr.classList.toggle("locked", locked);
+  p.lock.hidden = !locked;
+  p.cb.disabled = locked && !p.enabled;
+  p.cb.title = locked && !p.enabled ? "Locked by a conflicting setting" : "Include this setting";
+  if (locked) p.valueCell.title = "";
+  p.nameCell.title = locked ? "" : `${p.name} — ${p.def.caption}`;
+  if (p.expanded && locked !== wasLocked) fillDescription(p.dt, p, true);
   p.levelCell.replaceChildren();
   if (p.enabled) {
     const rec = p.level === "recommended";
@@ -352,6 +374,50 @@ function refreshRow(p) {
   p.actions.classList.toggle("off", !p.enabled);
   if (p.def.type === "boolean") p.quick.textContent = p.value === true ? "Disable" : "Enable";
 }
+
+// ---------- conflicts ----------
+// The server reads from the policy templates which settings make others have no
+// effect (def.locks). A lock is active when the winning setting is selected and,
+// for value rules, has that value.
+const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V7H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V7H6V4.5Z"/></svg>';
+
+function lockHits(p) {
+  if (!p.def.locks) return [];
+  return p.def.locks.filter((l) => {
+    const c = policies.get(l.by);
+    return c && c.enabled && c.supported && (l.when === "set" || c.value === l.value);
+  });
+}
+
+function lockCondition(l) {
+  if (l.when === "set") return `${l.by} is set`;
+  const c = policies.get(l.by);
+  return `${l.by} is ${c ? summarize({ def: c.def, enabled: true, value: l.value }).text : JSON.stringify(l.value)}`;
+}
+
+function lockMessage(hits) {
+  return `No effect: ${hits.map(lockCondition).join(" and ")}, so Chrome ignores this setting.`;
+}
+
+let lockTip = null;
+function showLockTip(p, e) {
+  const hits = lockHits(p);
+  if (!hits.length) return;
+  if (!lockTip) { lockTip = el("div", "lock-tip"); lockTip.setAttribute("role", "tooltip"); document.body.append(lockTip); }
+  lockTip.replaceChildren(el("strong", null, lockMessage(hits)));
+  for (const h of hits) lockTip.append(el("p", null, h.reason));
+  lockTip.hidden = false;
+  moveLockTip(e);
+}
+function moveLockTip(e) {
+  if (!lockTip || lockTip.hidden) return;
+  const pad = 14, w = lockTip.offsetWidth, h = lockTip.offsetHeight;
+  const x = Math.min(e.clientX + pad, window.innerWidth - w - 8);
+  const y = e.clientY + pad + h > window.innerHeight ? e.clientY - h - pad : e.clientY + pad;
+  lockTip.style.left = `${Math.max(8, x)}px`;
+  lockTip.style.top = `${Math.max(8, y)}px`;
+}
+function hideLockTip() { if (lockTip) lockTip.hidden = true; }
 
 // ---------- filtering & table ----------
 function applyVersion() {
@@ -503,6 +569,17 @@ function renderSummary() {
     const n = el("td", "c-name", p.name);
     n.title = p.def.caption;
     if (!p.supported) n.append(el("span", "tag warn", "not in this version"));
+    if (lockHits(p).length) {
+      tr.classList.add("locked");
+      const lk = el("span", "lock");
+      lk.innerHTML = LOCK_SVG;
+      n.prepend(lk);
+      n.append(el("span", "tag warn", "no effect"));
+      n.title = "";
+      tr.addEventListener("mouseenter", (e) => showLockTip(p, e));
+      tr.addEventListener("mousemove", moveLockTip);
+      tr.addEventListener("mouseleave", hideLockTip);
+    }
     const v = el("td", "c-value");
     const s = summarize(p);
     v.textContent = s.text;
@@ -550,6 +627,8 @@ function renderSummary() {
       ? `${recSelected} setting(s) are marked Recommended, but every file in /setup/chromium/managed/ is applied as mandatory, so users can't change them.`
       : `${recSelected} setting(s) are marked Recommended, but in one file they are applied with the level of the folder you copy it to. Choose separate files to keep the levels apart.` });
   }
+  const locked = rows.filter((p) => p.supported && lockHits(p).length);
+  if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. Chrome ignores them; remove them or change the other setting.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
   msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
   showMessages(msgs);
