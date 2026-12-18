@@ -1,5 +1,5 @@
 // Command chromium-policy-generator serves a local web UI for building
-// Chromium managed-policy files from the official policy templates.
+// Chromium and Google Chrome managed-policy files from the official policy templates.
 package main
 
 import (
@@ -104,7 +104,7 @@ func main() {
 	// Start downloading the templates now, so the page has them sooner.
 	go cache.get(*offline, false)
 
-	fmt.Printf("Chromium Policy Generator %s\n", version)
+	fmt.Printf("Chromium & Google Chrome Policy Generator %s\n", version)
 	fmt.Printf("Open %s in your browser. Press Ctrl+C to quit.\n", url)
 	if !*noBrowser {
 		if err := openBrowser(url); err != nil {

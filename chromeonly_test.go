@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"sort"
 	"testing"
 )
@@ -83,4 +84,34 @@ func current(p Policy, platform string) bool {
 		}
 	}
 	return false
+}
+
+// The page hides Chrome-only policies in Chromium mode and leaves them out of
+// the Chromium file, using the chromeOnly flag of /api/templates. Check that the
+// flag reaches the JSON for tagged policies and is absent for the others.
+func TestChromeOnlyInTemplatesJSON(t *testing.T) {
+	tp, err := embeddedTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := jsonMarshal(tp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Policies []map[string]any `json:"policies"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	flags := map[string]any{}
+	for _, p := range out.Policies {
+		flags[p["name"].(string)] = p["chromeOnly"]
+	}
+	if flags["GeminiActOnWebSettings"] != true || flags["SyncDisabled"] != true {
+		t.Errorf("Chrome-only policies not flagged in JSON: %v %v", flags["GeminiActOnWebSettings"], flags["SyncDisabled"])
+	}
+	if v, ok := flags["HomepageLocation"]; !ok || v != nil {
+		t.Errorf("HomepageLocation: chromeOnly = %v (present %v), want absent", v, ok)
+	}
 }

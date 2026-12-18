@@ -269,7 +269,6 @@ function buildRow(p) {
     t.title = "This policy is deprecated and may be removed";
     tdN.append(t);
   }
-  if (p.def.chromeOnly) tdN.append(chromeTag(p.def));
   tdN.append(el("span", "caption", p.def.caption));
   const lock = el("span", "lock");
   lock.innerHTML = LOCK_SVG;
@@ -339,10 +338,6 @@ function fillDescription(box, p, short) {
       box.append(el("p", null, para));
     }
   }
-  if (def.chromeOnly) {
-    const off = chromeOff(p);
-    box.append(el("p", off ? "msg warn" : "muted", `Chrome only: ${def.chromeOnlyReason || ""} ${off ? "Chromium ignores this setting; pick Google Chrome as the browser if that is what the devices run." : ""}`.trim()));
-  }
   const hits = lockHits(p);
   if (hits.length) box.append(el("p", "msg warn", lockMessage(hits)));
   else if (def.locks) box.append(el("p", "muted", "Has no effect when: " + def.locks.map(lockCondition).join(" · ")));
@@ -376,12 +371,9 @@ function refreshRow(p) {
   p.lock.hidden = !locked;
   p.cb.disabled = locked && !p.enabled;
   p.cb.title = locked && !p.enabled ? "Locked by a conflicting setting" : "Include this setting";
-  const off = chromeOff(p);
-  const wasOff = p.tr.classList.contains("chrome-off");
-  p.tr.classList.toggle("chrome-off", off && !locked);
-  if (locked || off) p.valueCell.title = "";
-  p.nameCell.title = locked || off ? "" : `${p.name} — ${p.def.caption}`;
-  if (p.expanded && (locked !== wasLocked || off !== wasOff)) fillDescription(p.dt, p, true);
+  if (locked) p.valueCell.title = "";
+  p.nameCell.title = locked ? "" : `${p.name} — ${p.def.caption}`;
+  if (p.expanded && locked !== wasLocked) fillDescription(p.dt, p, true);
   p.levelCell.replaceChildren();
   if (p.enabled) {
     const rec = p.level === "recommended";
@@ -402,22 +394,19 @@ function refreshRow(p) {
 // for value rules, has that value.
 const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V7H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V7H6V4.5Z"/></svg>';
 
-// A Chrome-only policy is ignored by Chromium. It stays selectable (the user may
-// know better), but is greyed while Chromium is the target browser.
-const chromeOff = (p) => !!p.def.chromeOnly && state.browser === "chromium";
-const CHROME_OFF_TEXT = "Only works in Google Chrome, ignored by Chromium";
-
-function chromeTag(def) {
-  const t = el("span", "tag chrome", "Chrome only");
-  t.title = `${CHROME_OFF_TEXT}. ${def.chromeOnlyReason || ""}`.trim();
-  return t;
-}
+// Policies that only work in Google Chrome (def.chromeOnly, see chromeonly.go)
+// are hidden while Chromium is the target browser. A selected one stays in the
+// saved selection but is left out of the Chromium output; picking Google Chrome
+// brings it back.
+const chromeOnlyHidden = (p) => !!p.def.chromeOnly && state.browser === "chromium";
+// usable: the setting exists in the chosen browser, platform and version.
+const usable = (p) => p.supported && !chromeOnlyHidden(p);
 
 function lockHits(p) {
   if (!p.def.locks) return [];
   return p.def.locks.filter((l) => {
     const c = policies.get(l.by);
-    return c && c.enabled && c.supported && (l.when === "set" || c.value === l.value);
+    return c && c.enabled && usable(c) && (l.when === "set" || c.value === l.value);
   });
 }
 
@@ -434,18 +423,10 @@ function lockMessage(hits) {
 let lockTip = null;
 function showLockTip(p, e) {
   const hits = lockHits(p);
-  const off = chromeOff(p);
-  if (!hits.length && !off) return;
+  if (!hits.length) return;
   if (!lockTip) { lockTip = el("div", "lock-tip"); lockTip.setAttribute("role", "tooltip"); document.body.append(lockTip); }
-  lockTip.replaceChildren();
-  if (hits.length) {
-    lockTip.append(el("strong", null, lockMessage(hits)));
-    for (const h of hits) lockTip.append(el("p", null, h.reason));
-  }
-  if (off) {
-    lockTip.append(el("strong", null, CHROME_OFF_TEXT));
-    if (p.def.chromeOnlyReason) lockTip.append(el("p", null, p.def.chromeOnlyReason));
-  }
+  lockTip.replaceChildren(el("strong", null, lockMessage(hits)));
+  for (const h of hits) lockTip.append(el("p", null, h.reason));
   lockTip.hidden = false;
   moveLockTip(e);
 }
@@ -471,6 +452,7 @@ function visiblePolicies() {
   const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const onlySel = $("onlySelected").checked;
   const list = [...policies.values()].filter((p) =>
+    !chromeOnlyHidden(p) &&
     (p.supported || (onlySel && p.enabled)) &&
     (!onlySel || p.enabled) &&
     (!state.category || p.def.category === state.category) &&
@@ -489,12 +471,12 @@ function renderTable() {
 }
 
 function renderCounts() {
-  const sel = [...policies.values()].filter((p) => p.enabled);
+  const sel = [...policies.values()].filter((p) => p.enabled && !chromeOnlyHidden(p));
   $("selCount").textContent = `${sel.length} selected`;
   $("nextBtn").disabled = sel.length === 0;
   const counts = {};
   for (const p of sel) counts[p.def.category] = (counts[p.def.category] || 0) + 1;
-  const cats = [...new Set([...policies.values()].filter((p) => p.supported || p.enabled).map((p) => p.def.category))].sort();
+  const cats = [...new Set([...policies.values()].filter((p) => !chromeOnlyHidden(p) && (p.supported || p.enabled)).map((p) => p.def.category))].sort();
   const items = [["", "All Settings", sel.length], ...cats.map((c) => [c, c, counts[c] || 0])];
   $("categories").replaceChildren(...items.map(([key, label, n]) => {
     const li = el("li", key === state.category ? "active" : "");
@@ -522,7 +504,6 @@ function openEditor(p) {
   const form = buildForm(p.def, value);
   editing = { p, form };
   $("edName").textContent = `${p.name} · ${p.def.caption}`;
-  if (p.def.chromeOnly) $("edName").append(chromeTag(p.def));
   const holder = el("div");
   if (p.def.type !== "boolean") holder.append(el("span", "field-label", `Value (${typeLabel(p.def)}):`));
   holder.append(form.el);
@@ -582,14 +563,16 @@ function cancelEditor() {
 function buildOutput() {
   const files = { mandatory: {}, recommended: {} };
   const warnings = [];
+  const chromeOnly = [];
   const names = [...policies.keys()].sort((a, b) => a.localeCompare(b));
   for (const name of names) {
     const p = policies.get(name);
     if (!p.enabled) continue;
+    if (chromeOnlyHidden(p)) { chromeOnly.push(name); continue; }
     if (!p.supported) { warnings.push(name); continue; }
     files[oneFile() ? "mandatory" : p.level][name] = p.value;
   }
-  return { files, warnings };
+  return { files, warnings, chromeOnly };
 }
 
 const oneFile = () => $("fileMode").value === "one";
@@ -625,17 +608,13 @@ function fileName(level) {
 }
 
 function renderSummary() {
-  const { files, warnings } = buildOutput();
-  const rows = [...policies.values()].filter((p) => p.enabled).sort((a, b) => a.name.localeCompare(b.name));
+  const { files, warnings, chromeOnly } = buildOutput();
+  const rows = [...policies.values()].filter((p) => p.enabled && !chromeOnlyHidden(p)).sort((a, b) => a.name.localeCompare(b.name));
   $("summaryRows").replaceChildren(...rows.map((p) => {
     const tr = el("tr", "row");
     const n = el("td", "c-name", p.name);
     n.title = p.def.caption;
     if (!p.supported) n.append(el("span", "tag warn", "not in this version"));
-    if (p.def.chromeOnly) {
-      n.append(chromeTag(p.def));
-      if (chromeOff(p)) tr.classList.add("chrome-off");
-    }
     if (lockHits(p).length) {
       tr.classList.add("locked");
       const lk = el("span", "lock");
@@ -698,8 +677,7 @@ function renderSummary() {
   }
   const locked = rows.filter((p) => p.supported && lockHits(p).length);
   if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. ${BROWSERS[state.browser]} ignores them; remove them or change the other setting.` });
-  const chromeOnly = rows.filter((p) => p.supported && chromeOff(p));
-  if (chromeOnly.length) msgs.push({ level: "warn", text: `${chromeOnly.length} selected setting(s) only work in Google Chrome and are ignored by Chromium: ${chromeOnly.map((p) => p.name).join(", ")}. They are still written to the file; pick Google Chrome as the browser if the devices run it.` });
+  if (chromeOnly.length) msgs.push({ level: "info", text: `Not included, only works in Google Chrome: ${chromeOnly.join(", ")}. They stay selected; pick Google Chrome as the browser to include them.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
   msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
   showMessages(msgs);
@@ -773,14 +751,14 @@ function importPolicies(obj, fileNameHint) {
   $("onlySelected").checked = true;
   state.category = "";
   changed();
-  const unsupported = [...policies.values()].filter((p) => p.enabled && !p.supported).map((p) => p.name);
+  const unsupported = [...policies.values()].filter((p) => p.enabled && !p.supported && !chromeOnlyHidden(p)).map((p) => p.name);
   const lines = [`Imported ${r.count} settings as ${level}. They were added to the current selection (use Clear all first to start over).`];
   if (level === "mandatory") lines.push("Tip: a file whose name contains \"recommended\" is imported as recommended settings.");
   if (r.levelChanged.length) lines.push(`Can't be ${level}, so set to the other level: ${r.levelChanged.join(", ")}.`);
   if (r.unknown.length) lines.push(`Not in the policy templates, skipped: ${r.unknown.join(", ")}.`);
   if (r.invalid.length) lines.push(`Wrong value type, skipped: ${r.invalid.join(", ")}.`);
-  const ignored = [...policies.values()].filter((p) => p.enabled && chromeOff(p)).map((p) => p.name);
-  if (ignored.length) lines.push(`Only work in Google Chrome (ignored by Chromium): ${ignored.join(", ")}.`);
+  const chromeOnly = [...policies.values()].filter((p) => p.enabled && chromeOnlyHidden(p)).map((p) => p.name);
+  if (chromeOnly.length) lines.push(`Not included, only works in Google Chrome: ${chromeOnly.join(", ")}. They are kept in the selection and come back when you pick Google Chrome as the browser.`);
   if (unsupported.length) lines.push(`Not available in ${PLATFORMS[state.platform]} ${versionLabel()} (pick another version to see them): ${unsupported.join(", ")}.`);
   alert(lines.join("\n\n"));
 }
