@@ -185,6 +185,7 @@ tr.detail td { background: var(--bg) !important; padding: .2rem .5rem 1rem; }
 .msg.error { color: var(--error); }
 .msg.warn { color: var(--warn); }
 .msg.ok { color: var(--muted); }
+.msg.info { color: var(--text); }
 
 /* edit drawer */
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .3); z-index: 20; display: flex; justify-content: flex-end; }

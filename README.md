@@ -1,10 +1,10 @@
-# Chromium Policy Generator
+# Chromium & Google Chrome Policy Generator
 
-A small, single-file program for Windows, macOS and Linux that helps administrators build Chromium managed-policy files with tickboxes instead of hand-written JSON.
+A small, single-file program for Windows, macOS and Linux that helps administrators build managed-policy files for **Chromium** and **Google Chrome** with tickboxes instead of hand-written JSON. Pick the browser in the toolbar, and the program shows the policies that browser supports.
 
 Every time it starts, it downloads the official policy templates ([policy_templates.zip](https://dl.google.com/dl/edgedl/chrome/policy/policy_templates.zip)) and reads the policy list inside, so new policies show up without updating the program. The zip is over 100 MB, but the program fetches only the part it needs (under 10 MB). A copy of the policy list is built in, so it also works offline.
 
-The output is Linux managed-policy JSON, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/`) or for a standard Linux install (`/etc/chromium/policies/…`).
+The output is Linux managed-policy JSON for **Chromium** or **Google Chrome**, ready for **UniconOS / Unicon eLux** (`/setup/chromium/managed/` or `/setup/google-chrome/managed/`) or for a standard Linux install (`/etc/chromium/policies/…` or `/etc/opt/chrome/policies/…`).
 
 ## Download
 
@@ -60,7 +60,8 @@ The screen works like a policy editor in a management console: two steps on the 
 
 ### 1. Select Settings
 
-- **Target version:** use the two drop-downs in the toolbar to choose the *platform* (Linux by default, or Windows, macOS, ChromeOS, all platforms) and the browser *version* your devices run, or *Latest*. Only settings supported in that version, according to each policy's "Supported on" data, are listed and exported.
+- **Browser:** pick **Chromium** (default) or **Google Chrome** in the toolbar. With Google Chrome you see every policy you can set. With Chromium you see only the policies that apply to Chromium (see *Settings only for Google Chrome* below). The browser also decides the default output folder and file name. Your choice is saved with your selection.
+- **Target version:** use the platform and version drop-downs in the toolbar to choose the *platform* (Linux by default, or Windows, macOS, ChromeOS, all platforms) and the browser *version* your devices run, or *Latest*. Only settings supported in that version, according to each policy's "Supported on" data, are listed and exported.
 - **Find settings:** pick a category under *View by category*, or type in *Search* (press `/` to jump there, `Esc` to clear). Search covers policy names, captions, descriptions and categories. Click *Setting* in the table header to sort A–Z or Z–A.
 - **Read about a setting:** click `›` on a row to expand its description, its type and options, the versions it is supported on, and a link to the online policy documentation. Deprecated policies are marked *deprecated*.
 - **Select settings:**
@@ -69,6 +70,7 @@ The screen works like a policy editor in a management console: two steps on the 
   - click **Edit** (or double-click the name) to open **Edit Setting**. It has *Enabled / Disabled* for on/off settings and a typed form for the others: a text box for strings, a number box for integers, a drop-down for settings with fixed options (integer or string), one value per line (or tickboxes) for lists, and a JSON box for dictionaries. *Use default value* leaves the setting out. **Save** keeps your changes and **Cancel** throws them away.
 - **Mandatory or recommended:** the *Level* column shows whether each setting can be mandatory, recommended or both. In **Edit Setting**, choose *Mandatory* (users can't change it) or *Recommended* (a default users can change). Only settings that the templates mark as "Can Be Recommended" can be recommended. This matters for standard Linux installs, which have a separate recommended folder. On UniconOS every file goes to `/setup/chromium/managed/`, so every setting is applied as mandatory there.
 - **Conflicting settings:** some settings have no effect while another setting is selected, for example *DefaultDownloadDirectory* when *DownloadDirectory* is set, *AutoplayAllowlist* when *AutoplayAllowed* is Enabled, or a deprecated policy when its replacement is set. Such a row is greyed out with a padlock and can't be ticked. Hover over it to see which setting blocks it and the sentence from the policy description that says so. A setting you had already selected stays selected but greyed, so you can untick it or change the other setting.
+- **Settings only for Google Chrome:** some policies only work in Google Chrome: Gemini and other generative AI features, Google Lens, Chrome Enterprise cloud management, Chrome Remote Desktop (`RemoteAccessHost…`) and Google account sign-in and sync. With **Chromium** picked they are hidden from the table, the categories and search. If you had already selected some (or imported a file with them), they stay in your selection but are left out of the Chromium file, and the summary lists them as not included. Pick **Google Chrome** to bring them back. Google's templates don't say which policies are Chrome-only, so this list is curated by hand (see `chromeonly.go`) and applied every time the templates are read.
 - **Review:** the toolbar shows how many settings are selected, and each category shows its count. Tick **View selected only** to see just your selection.
 - **Next** goes to the summary. **Clear all** removes the whole selection.
 
@@ -76,21 +78,23 @@ The screen works like a policy editor in a management console: two steps on the 
 
 Lists every selected setting with its value and level, with **Edit** and **Remove** on each row. On the right:
 
-- **Target:** *UniconOS* (default), *Linux, Chromium* or *Linux, Chrome*. The summary shows where to copy each file.
+- **Target:** *UniconOS / eLux* (default) or *Other Linux*. The folder depends on the browser you picked; the summary shows where to copy each file.
 - **Files:** *One file with all settings* (default), or *Separate files for mandatory and recommended settings*.
 - Check the live preview, set the file name, and click **Download** (or **Copy**). With separate files, the footer **Download** button downloads both.
 
-A warning appears when settings marked *Recommended* would be applied as mandatory, for example on UniconOS, and when a selected setting has no effect because another selected setting overrides it.
+A warning appears when settings marked *Recommended* would be applied as mandatory, for example on UniconOS, when a selected setting has no effect because another selected setting overrides it, and a note lists selected settings that were left out because they only work in Google Chrome.
+
+The default file names are `chromium-policies.json` and `chromium-recommended.json`, or `chrome-policies.json` and `chrome-recommended.json` with Google Chrome. A name starting with `chromium` or `chrome` follows the browser picker; other names are kept.
 
 ### Import an earlier file
 
 Click **Import…** at the top right, or drag a `.json` file onto the page. Both a plain policy file and one wrapped in `{"policies": …}` are accepted. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
 
-Your current selection, version and file names are also saved in the browser and come back the next time you start the program. They are saved per address, so if the program had to pick another port because 8766 was busy, start it again when the port is free, or import your file.
+Your current selection, browser, version and file names are also saved in the browser and come back the next time you start the program. They are saved per address, so if the program had to pick another port because 8766 was busy, start it again when the port is free, or import your file.
 
 ### Output format
 
-A plain JSON object of policy names and values, which is what Chromium on Linux reads:
+A plain JSON object of policy names and values, which is what Chromium and Google Chrome on Linux read:
 
 ```json
 {
@@ -101,17 +105,31 @@ A plain JSON object of policy names and values, which is what Chromium on Linux 
 
 ## Deploy to UniconOS (Unicon eLux)
 
+| Browser | Folder on the device |
+| --- | --- |
+| Chromium | `/setup/chromium/managed/` |
+| Google Chrome | `/setup/google-chrome/managed/` |
+
+The Google Chrome folder is not in Unicon's public documentation; check on a device that Google Chrome picks it up (`chrome://policy`) before rolling it out. The steps below use the Chromium folder; for Google Chrome, use `/setup/google-chrome/managed/` instead.
+
 On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. You can upload one file with all settings, or several files (for example one per topic); they all go in the same folder, and Chromium combines them. Settings in this folder are applied as mandatory, so users can't change them.
 
 1. In the Scout Console, open **Advanced device configuration → Files** (*Files configured for transfer*) for the devices.
 2. Add each downloaded `.json` file as a source, with a destination in `/setup/chromium/managed/`, for example `/setup/chromium/managed/policies.json`.
 3. Restart the devices. Open `chrome://policy` in the browser to check the active policies.
 
-Don't put the same policy in two files with different values: Chromium does not say which one wins.
+Don't put the same policy in two files with different values: the browser does not say which one wins.
 
 ## Other Linux systems
 
-Choose *Linux, Chromium* or *Linux, Chrome* as the target in the summary, and *Separate files* if you use recommended settings. Copy the files to `/etc/chromium/policies/managed/` and `/etc/chromium/policies/recommended/` (Chromium) or `/etc/opt/chrome/policies/managed/` and `/etc/opt/chrome/policies/recommended/` (Chrome).
+Choose *Other Linux* as the target in the summary, and *Separate files* if you use recommended settings. The usual folders are:
+
+| Browser | Mandatory | Recommended |
+| --- | --- | --- |
+| Chromium (Debian, Ubuntu `.deb`, Fedora, Arch and most other distribution packages) | `/etc/chromium/policies/managed/` | `/etc/chromium/policies/recommended/` |
+| Google Chrome (Google's `.deb` and `.rpm`) | `/etc/opt/chrome/policies/managed/` | `/etc/opt/chrome/policies/recommended/` |
+
+Paths vary by distribution and packaging. Snap and Flatpak builds in particular read policies from other places (the Ubuntu Chromium snap, for example, uses `/etc/chromium-browser/policies/managed/`), and a distribution may patch the path. Check your package's documentation, and open `chrome://policy` to confirm the browser loaded your file.
 
 ## Command-line options
 
