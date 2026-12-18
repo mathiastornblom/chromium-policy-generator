@@ -10,7 +10,7 @@
   <div class="app">
     <header class="page-head">
       <div>
-        <h1>Create Chromium Policy</h1>
+        <h1 id="pageTitle">Create Chromium Policy</h1>
         <div id="subtitle" class="subtitle">Linux (latest)</div>
       </div>
       <div class="head-right">
@@ -41,6 +41,10 @@
               <strong id="selCount">0 selected</strong>
               <label class="chk"><input id="onlySelected" type="checkbox"> View selected only</label>
               <span class="spacer"></span>
+              <select id="browser" title="Target browser: Chromium ignores the policies marked Chrome only">
+                <option value="chromium">Chromium</option>
+                <option value="chrome">Google Chrome</option>
+              </select>
               <select id="platform" title="Platform">
                 <option value="linux">Linux</option>
                 <option value="windows">Windows</option>
@@ -86,9 +90,8 @@
             <div class="box">
               <label>Target
                 <select id="target">
-                  <option value="unicon">UniconOS (/setup/chromium/managed/)</option>
-                  <option value="chromium">Linux, Chromium (/etc/chromium/policies/…)</option>
-                  <option value="chrome">Linux, Chrome (/etc/opt/chrome/policies/…)</option>
+                  <option value="unicon">UniconOS / eLux</option>
+                  <option value="linux">Other Linux</option>
                 </select>
               </label>
               <label>Files

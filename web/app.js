@@ -5,17 +5,30 @@ const $ = (id) => document.getElementById(id);
 const DOCS = "https://chromeenterprise.google/policies/#";
 const STORE = "cpg-state-v1";
 const PLATFORMS = { linux: "Linux", windows: "Windows", mac: "macOS", chromeos: "ChromeOS", android: "Android", ios: "iOS", fuchsia: "Fuchsia", all: "All platforms" };
+const BROWSERS = { chromium: "Chromium", chrome: "Google Chrome" };
+// Where the policy files go, per target and browser.
 const TARGETS = {
-  // On UniconOS every Chromium policy file goes to /setup/chromium/managed/.
-  unicon: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/managed/", managedOnly: true },
-  chromium: { managed: "/etc/chromium/policies/managed/", recommended: "/etc/chromium/policies/recommended/" },
-  chrome: { managed: "/etc/opt/chrome/policies/managed/", recommended: "/etc/opt/chrome/policies/recommended/" },
+  // On UniconOS / eLux every policy file goes to the browser's managed folder.
+  // /setup/google-chrome/managed/ is not in Unicon's public documentation yet.
+  unicon: {
+    label: "UniconOS / eLux",
+    chromium: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/managed/", managedOnly: true },
+    chrome: { managed: "/setup/google-chrome/managed/", recommended: "/setup/google-chrome/managed/", managedOnly: true, unverified: true },
+  },
+  // Usual paths of the distribution packages; they vary by distribution and packaging.
+  linux: {
+    label: "Other Linux",
+    chromium: { managed: "/etc/chromium/policies/managed/", recommended: "/etc/chromium/policies/recommended/" },
+    chrome: { managed: "/etc/opt/chrome/policies/managed/", recommended: "/etc/opt/chrome/policies/recommended/" },
+  },
 };
+// Saved state from before the browser picker used "chromium" and "chrome" as targets.
+const OLD_TARGETS = { chromium: "linux", chrome: "linux" };
 let templates = null;
 let currentMajor = 0;
 let ready = false; // set once saved selections are restored, so startup doesn't overwrite them
 let uid = 0;
-const state = { platform: "linux", version: "latest", category: "", sortAsc: true, step: 1 };
+const state = { browser: "chromium", platform: "linux", version: "latest", category: "", sortAsc: true, step: 1 };
 const policies = new Map(); // name -> { def, enabled, level, value, supported, ... }
 
 const el = (tag, cls, text) => {
@@ -256,6 +269,7 @@ function buildRow(p) {
     t.title = "This policy is deprecated and may be removed";
     tdN.append(t);
   }
+  if (p.def.chromeOnly) tdN.append(chromeTag(p.def));
   tdN.append(el("span", "caption", p.def.caption));
   const lock = el("span", "lock");
   lock.innerHTML = LOCK_SVG;
@@ -325,6 +339,10 @@ function fillDescription(box, p, short) {
       box.append(el("p", null, para));
     }
   }
+  if (def.chromeOnly) {
+    const off = chromeOff(p);
+    box.append(el("p", off ? "msg warn" : "muted", `Chrome only: ${def.chromeOnlyReason || ""} ${off ? "Chromium ignores this setting; pick Google Chrome as the browser if that is what the devices run." : ""}`.trim()));
+  }
   const hits = lockHits(p);
   if (hits.length) box.append(el("p", "msg warn", lockMessage(hits)));
   else if (def.locks) box.append(el("p", "muted", "Has no effect when: " + def.locks.map(lockCondition).join(" · ")));
@@ -358,9 +376,12 @@ function refreshRow(p) {
   p.lock.hidden = !locked;
   p.cb.disabled = locked && !p.enabled;
   p.cb.title = locked && !p.enabled ? "Locked by a conflicting setting" : "Include this setting";
-  if (locked) p.valueCell.title = "";
-  p.nameCell.title = locked ? "" : `${p.name} — ${p.def.caption}`;
-  if (p.expanded && locked !== wasLocked) fillDescription(p.dt, p, true);
+  const off = chromeOff(p);
+  const wasOff = p.tr.classList.contains("chrome-off");
+  p.tr.classList.toggle("chrome-off", off && !locked);
+  if (locked || off) p.valueCell.title = "";
+  p.nameCell.title = locked || off ? "" : `${p.name} — ${p.def.caption}`;
+  if (p.expanded && (locked !== wasLocked || off !== wasOff)) fillDescription(p.dt, p, true);
   p.levelCell.replaceChildren();
   if (p.enabled) {
     const rec = p.level === "recommended";
@@ -381,6 +402,17 @@ function refreshRow(p) {
 // for value rules, has that value.
 const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V7H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V7H6V4.5Z"/></svg>';
 
+// A Chrome-only policy is ignored by Chromium. It stays selectable (the user may
+// know better), but is greyed while Chromium is the target browser.
+const chromeOff = (p) => !!p.def.chromeOnly && state.browser === "chromium";
+const CHROME_OFF_TEXT = "Only works in Google Chrome, ignored by Chromium";
+
+function chromeTag(def) {
+  const t = el("span", "tag chrome", "Chrome only");
+  t.title = `${CHROME_OFF_TEXT}. ${def.chromeOnlyReason || ""}`.trim();
+  return t;
+}
+
 function lockHits(p) {
   if (!p.def.locks) return [];
   return p.def.locks.filter((l) => {
@@ -396,16 +428,24 @@ function lockCondition(l) {
 }
 
 function lockMessage(hits) {
-  return `No effect: ${hits.map(lockCondition).join(" and ")}, so Chrome ignores this setting.`;
+  return `No effect: ${hits.map(lockCondition).join(" and ")}, so ${BROWSERS[state.browser]} ignores this setting.`;
 }
 
 let lockTip = null;
 function showLockTip(p, e) {
   const hits = lockHits(p);
-  if (!hits.length) return;
+  const off = chromeOff(p);
+  if (!hits.length && !off) return;
   if (!lockTip) { lockTip = el("div", "lock-tip"); lockTip.setAttribute("role", "tooltip"); document.body.append(lockTip); }
-  lockTip.replaceChildren(el("strong", null, lockMessage(hits)));
-  for (const h of hits) lockTip.append(el("p", null, h.reason));
+  lockTip.replaceChildren();
+  if (hits.length) {
+    lockTip.append(el("strong", null, lockMessage(hits)));
+    for (const h of hits) lockTip.append(el("p", null, h.reason));
+  }
+  if (off) {
+    lockTip.append(el("strong", null, CHROME_OFF_TEXT));
+    if (p.def.chromeOnlyReason) lockTip.append(el("p", null, p.def.chromeOnlyReason));
+  }
   lockTip.hidden = false;
   moveLockTip(e);
 }
@@ -422,7 +462,8 @@ function hideLockTip() { if (lockTip) lockTip.hidden = true; }
 // ---------- filtering & table ----------
 function applyVersion() {
   for (const p of policies.values()) p.supported = isSupported(p.def);
-  $("subtitle").textContent = `${PLATFORMS[state.platform]} ${versionLabel()}`;
+  $("subtitle").textContent = `${BROWSERS[state.browser]} · ${PLATFORMS[state.platform]} ${versionLabel()}`;
+  $("pageTitle").textContent = `Create ${BROWSERS[state.browser]} Policy`;
   renderTable();
 }
 
@@ -481,6 +522,7 @@ function openEditor(p) {
   const form = buildForm(p.def, value);
   editing = { p, form };
   $("edName").textContent = `${p.name} · ${p.def.caption}`;
+  if (p.def.chromeOnly) $("edName").append(chromeTag(p.def));
   const holder = el("div");
   if (p.def.type !== "boolean") holder.append(el("span", "field-label", `Value (${typeLabel(p.def)}):`));
   holder.append(form.el);
@@ -552,11 +594,32 @@ function buildOutput() {
 
 const oneFile = () => $("fileMode").value === "one";
 
+const filePrefix = () => (state.browser === "chrome" ? "chrome" : "chromium");
+const defaultFileName = (level) => `${filePrefix()}-${level === "mandatory" ? "policies" : "recommended"}.json`;
+
+// File names that start with the other browser's name follow the browser picker.
+function renameFiles() {
+  for (const id of ["filenameManaged", "filenameRecommended"]) {
+    $(id).value = $(id).value.replace(/^(chromium|chrome)(?=[-_.])/i, filePrefix());
+  }
+}
+
+function targetPaths() {
+  return TARGETS[$("target").value][state.browser];
+}
+
+function fillTargets() {
+  for (const o of $("target").options) {
+    const t = TARGETS[o.value];
+    o.textContent = `${t.label} (${t[state.browser].managed})`;
+  }
+}
+
 const fileText = (obj) => JSON.stringify(obj, null, 2) + "\n";
 
 function fileName(level) {
   const input = level === "mandatory" ? $("filenameManaged") : $("filenameRecommended");
-  let name = input.value.trim() || (level === "mandatory" ? "chromium-policies.json" : "chromium-recommended.json");
+  let name = input.value.trim() || defaultFileName(level);
   if (!name.toLowerCase().endsWith(".json")) name += ".json";
   return name;
 }
@@ -569,6 +632,10 @@ function renderSummary() {
     const n = el("td", "c-name", p.name);
     n.title = p.def.caption;
     if (!p.supported) n.append(el("span", "tag warn", "not in this version"));
+    if (p.def.chromeOnly) {
+      n.append(chromeTag(p.def));
+      if (chromeOff(p)) tr.classList.add("chrome-off");
+    }
     if (lockHits(p).length) {
       tr.classList.add("locked");
       const lk = el("span", "lock");
@@ -600,7 +667,7 @@ function renderSummary() {
   }));
   $("summaryEmpty").hidden = rows.length > 0;
 
-  const t = TARGETS[$("target").value];
+  const t = targetPaths();
   const one = oneFile();
   const nm = Object.keys(files.mandatory).length;
   const nr = Object.keys(files.recommended).length;
@@ -617,18 +684,22 @@ function renderSummary() {
   $("outRecommended").classList.toggle("empty-file", nr === 0);
   $("outRecommended").hidden = one || (nr === 0 && nm > 0);
   $("downloadHint").textContent = !one && nm && nr ? "Downloads both files." : "";
-  $("targetNote").textContent = t.managedOnly
-    ? "Upload every file to /setup/chromium/managed/ on the devices with Scout (Files configured for transfer). You can upload one file or several; they all go in the same folder."
-    : "Chromium reads mandatory settings from the managed folder and recommended settings from the recommended folder.";
+  let note = t.managedOnly
+    ? `Upload every file to ${t.managed} on the devices with Scout (Files configured for transfer). You can upload one file or several; they all go in the same folder.`
+    : `${BROWSERS[state.browser]} reads mandatory settings from the managed folder and recommended settings from the recommended folder. These are the usual paths of the distribution packages; they vary by distribution and packaging (for example snap or Flatpak builds).`;
+  if (t.unverified) note += ` Note: ${t.managed} is not in Unicon's public documentation; check on a device that Google Chrome reads it.`;
+  $("targetNote").textContent = note;
 
   const msgs = [];
   if ((t.managedOnly || one) && recSelected) {
     msgs.push({ level: "warn", text: t.managedOnly
-      ? `${recSelected} setting(s) are marked Recommended, but every file in /setup/chromium/managed/ is applied as mandatory, so users can't change them.`
+      ? `${recSelected} setting(s) are marked Recommended, but every file in ${t.managed} is applied as mandatory, so users can't change them.`
       : `${recSelected} setting(s) are marked Recommended, but in one file they are applied with the level of the folder you copy it to. Choose separate files to keep the levels apart.` });
   }
   const locked = rows.filter((p) => p.supported && lockHits(p).length);
-  if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. Chrome ignores them; remove them or change the other setting.` });
+  if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. ${BROWSERS[state.browser]} ignores them; remove them or change the other setting.` });
+  const chromeOnly = rows.filter((p) => p.supported && chromeOff(p));
+  if (chromeOnly.length) msgs.push({ level: "warn", text: `${chromeOnly.length} selected setting(s) only work in Google Chrome and are ignored by Chromium: ${chromeOnly.map((p) => p.name).join(", ")}. They are still written to the file; pick Google Chrome as the browser if the devices run it.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
   msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
   showMessages(msgs);
@@ -708,6 +779,8 @@ function importPolicies(obj, fileNameHint) {
   if (r.levelChanged.length) lines.push(`Can't be ${level}, so set to the other level: ${r.levelChanged.join(", ")}.`);
   if (r.unknown.length) lines.push(`Not in the policy templates, skipped: ${r.unknown.join(", ")}.`);
   if (r.invalid.length) lines.push(`Wrong value type, skipped: ${r.invalid.join(", ")}.`);
+  const ignored = [...policies.values()].filter((p) => p.enabled && chromeOff(p)).map((p) => p.name);
+  if (ignored.length) lines.push(`Only work in Google Chrome (ignored by Chromium): ${ignored.join(", ")}.`);
   if (unsupported.length) lines.push(`Not available in ${PLATFORMS[state.platform]} ${versionLabel()} (pick another version to see them): ${unsupported.join(", ")}.`);
   alert(lines.join("\n\n"));
 }
@@ -718,7 +791,7 @@ function save() {
     const sel = {};
     for (const p of policies.values()) if (p.enabled) sel[p.name] = { v: p.value, l: p.level };
     localStorage.setItem(STORE, JSON.stringify({
-      platform: state.platform, version: state.version, target: $("target").value, fileMode: $("fileMode").value,
+      browser: state.browser, platform: state.platform, version: state.version, target: $("target").value, fileMode: $("fileMode").value,
       fileManaged: $("filenameManaged").value, fileRecommended: $("filenameRecommended").value, sel,
     }));
   } catch (_) { /* storage may be unavailable */ }
@@ -854,6 +927,14 @@ function wire() {
     save();
   });
   $("version").addEventListener("change", () => { state.version = $("version").value; applyVersion(); save(); });
+  $("browser").addEventListener("change", () => {
+    state.browser = $("browser").value;
+    renameFiles();
+    fillTargets();
+    applyVersion();
+    if (state.step === 2) renderSummary();
+    save();
+  });
   $("search").addEventListener("input", renderTable);
   $("onlySelected").addEventListener("change", renderTable);
   $("sortBtn").addEventListener("click", () => {
@@ -930,7 +1011,12 @@ function wire() {
   try { saved = JSON.parse(localStorage.getItem(STORE) || "null") || {}; } catch (_) { saved = {}; }
   if (saved.platform && PLATFORMS[saved.platform]) { state.platform = saved.platform; $("platform").value = saved.platform; }
   if (saved.version) state.version = saved.version;
-  if (saved.target && TARGETS[saved.target]) $("target").value = saved.target;
+  // Before the browser picker, the "chrome" target meant Google Chrome.
+  const browser = saved.browser || (saved.target === "chrome" ? "chrome" : "");
+  if (BROWSERS[browser]) { state.browser = browser; $("browser").value = browser; }
+  const target = OLD_TARGETS[saved.target] || saved.target;
+  if (target && TARGETS[target]) $("target").value = target;
+  fillTargets();
   if (saved.fileMode === "one" || saved.fileMode === "split") $("fileMode").value = saved.fileMode;
   if (saved.fileManaged) $("filenameManaged").value = saved.fileManaged;
   if (saved.fileRecommended) $("filenameRecommended").value = saved.fileRecommended;

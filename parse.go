@@ -26,6 +26,9 @@ type Policy struct {
 	Features      map[string]any `json:"features,omitempty"`
 	AtomicGroup   string         `json:"atomicGroup,omitempty"`
 	Locks         []Lock         `json:"locks,omitempty"` // other policies that make this one have no effect
+	// ChromeOnly marks policies that only work in Google Chrome, not in Chromium (see chromeonly.go).
+	ChromeOnly       bool   `json:"chromeOnly,omitempty"`
+	ChromeOnlyReason string `json:"chromeOnlyReason,omitempty"`
 }
 
 // EnumItem is one allowed value of an int-enum or string-enum policy.
@@ -96,6 +99,7 @@ func ParsePolicyList(doc []byte) (*Templates, error) {
 	}
 	sort.Slice(t.Policies, func(a, b int) bool { return t.Policies[a].Name < t.Policies[b].Name })
 	addLocks(t.Policies)
+	markChromeOnly(t.Policies)
 	return t, nil
 }
 
