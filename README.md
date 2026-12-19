@@ -144,6 +144,7 @@ With UniconOS as the target, the app marks these settings with an **eLux** tag (
 
 - With the default name (`chrome-policies.json`), your file sorts before eLux's files, so **eLux's values win**. Set those values in Scout instead. This keeps eLux's own protections in place.
 - If you do mean to replace an eLux value, give your file a name that sorts after eLux's, for example `zz-chrome-policies.json`. The summary then lists which eLux values your file replaces.
+- The summary marks each such setting **eLux wins** or **overrides eLux**, and its message has buttons to rename the file either way (**Use my values** / **Let eLux's values win**) or to remove the settings from your file. With separate files for the two levels, only the file that holds the setting is renamed.
 - With the Chrome Enterprise (CEP) feature, eLux removes its extension and `file://` blocks so the cloud console manages them. `ExtensionInstallBlocklist`, `URLBlocklist` or `URLAllowlist` in your file would override the console there.
 
 The list is in [`web/elux.json`](web/elux.json); a test checks that every policy name in it exists.

@@ -669,12 +669,20 @@ function fileName(level) {
 function renderSummary() {
   const { files, warnings, chromeOnly } = buildOutput();
   const rows = [...policies.values()].filter((p) => p.enabled && !chromeOnlyHidden(p)).sort((a, b) => a.name.localeCompare(b.name));
+  const clashes = eluxClashes(rows);
+  const clashOf = new Map(clashes.map((c) => [c.name, c]));
   $("summaryRows").replaceChildren(...rows.map((p) => {
     const tr = el("tr", "row");
     const n = el("td", "c-name", p.name);
     n.title = p.def.caption;
     if (!p.supported) n.append(el("span", "tag warn", "not in this version"));
     if (p.review) n.append(el("span", "tag review", "check value"));
+    const cl = clashOf.get(p.name);
+    if (cl) {
+      const tg = el("span", cl.wins ? "tag warn" : "tag elux", cl.wins ? "overrides eLux" : "eLux wins");
+      tg.title = (cl.wins ? "Your value replaces eLux's: " : "eLux's value is used, yours is ignored: ") + cl.es.map(eluxLine).join("; ");
+      n.append(tg);
+    }
     if (lockHits(p).length) {
       tr.classList.add("locked");
       const lk = el("span", "lock");
@@ -738,15 +746,21 @@ function renderSummary() {
   if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. ${BROWSERS[state.browser]} ignores them; remove them or change the other setting.` });
   const toReview = rows.filter((p) => p.review).map((p) => p.name);
   if (toReview.length) msgs.push({ level: "warn", text: `Example values from a template, check them before you use the file: ${toReview.join(", ")}.` });
-  const clashes = eluxClashes(rows);
   const pkg = state.browser === "chrome" ? "" : " (as eLux's Google Chrome package does)";
   const lost = clashes.filter((c) => !c.wins);
   const won = clashes.filter((c) => c.wins);
   const list = (cs) => cs.map((c) => `${c.name} (${c.es.map(eluxLine).join("; ")})`).join(", ");
-  if (lost.length) msgs.push({ level: "warn", text: `eLux sets these itself${pkg}, in files whose names sort after ${lost[0].mine}, so eLux's value is used and yours is ignored: ${list(lost)}. Set them in Scout instead. If you do mean to replace eLux's value, give your file a name that sorts after eLux's files, for example zz-${lost[0].mine}.` });
+  if (lost.length) msgs.push({ level: "warn",
+    text: `eLux sets these itself${pkg}. Chrome reads the files in the folder in name order and the last one wins, and eLux's files sort after ${[...new Set(lost.map((c) => c.mine))].join(" and ")}, so eLux's value is used and yours is ignored: ${list(lost)}. To use your values, give your file a name that sorts after eLux's files. To keep eLux's, remove them from your file or set them in Scout.`,
+    actions: [
+      { label: `Use my values: rename to ${overrideName(lost[0].mine)}`, fn: () => renameForElux(lost, overrideName) },
+      { label: `Keep eLux's: remove ${lost.length > 1 ? "these" : "it"} from my file`, fn: () => { for (const c of lost) policies.get(c.name).enabled = false; changed(); } },
+    ] });
   const cep = elux && onUnicon() ? rows.filter((p) => p.supported && elux.cep.includes(p.name)).map((p) => p.name) : [];
   if (cep.length) msgs.push({ level: "info", text: `On eLux devices with the Chrome Enterprise (CEP) feature, ${cep.join(", ")} in your file ${cep.length > 1 ? "override" : "overrides"} the cloud console. Leave ${cep.length > 1 ? "them" : "it"} out of the file for those devices.` });
-  if (won.length) msgs.push({ level: "info", text: `Your file replaces values that eLux sets itself${pkg}, because its name sorts after eLux's files: ${list(won)}. Check that this is what you want.` });
+  if (won.length) msgs.push({ level: "warn",
+    text: `Your file overrides values that eLux sets itself${pkg}, because its name sorts after eLux's files: ${list(won)}. Make sure that's what you want, and check the result in chrome://policy on a device.`,
+    actions: [{ label: `Let eLux's values win: rename to ${deferName(won[0].mine)}`, fn: () => renameForElux(won, deferName) }] });
   if (chromeOnly.length) msgs.push({ level: "info", text: `Not included, only works in Google Chrome: ${chromeOnly.join(", ")}. They stay selected; pick Google Chrome as the browser to include them.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
   msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
@@ -754,7 +768,37 @@ function renderSummary() {
 }
 
 function showMessages(list) {
-  $("messages").replaceChildren(...list.map((m) => el("p", "msg " + m.level, m.text)));
+  $("messages").replaceChildren(...list.map((m) => {
+    const p = el("p", "msg " + m.level, m.text);
+    for (const a of m.actions || []) {
+      const b = el("button", "btn-outline btn-small msg-action", a.label);
+      b.type = "button";
+      b.addEventListener("click", a.fn);
+      p.append(b);
+    }
+    return p;
+  }));
+}
+
+// File names for the eLux clash: one that sorts after all of eLux's files, so
+// yours wins, and one that sorts before them, so eLux's win.
+const ELUX_PREFIX = /^(zz|aa)[-_]/i;
+const overrideName = (name) => "zz-" + name.replace(ELUX_PREFIX, "");
+function deferName(name) {
+  const base = name.replace(ELUX_PREFIX, "");
+  const first = elux ? elux.files.map((f) => f.file).sort()[0] : "g";
+  return base < first ? base : "aa-" + base;
+}
+
+// renameForElux renames the file(s) that hold the clashing settings.
+function renameForElux(clashes, rename) {
+  const levels = new Set(clashes.map((c) => (oneFile() ? "mandatory" : policies.get(c.name).level)));
+  for (const level of levels) {
+    const input = level === "mandatory" ? $("filenameManaged") : $("filenameRecommended");
+    input.value = rename(fileName(level));
+  }
+  renderSummary();
+  save();
 }
 
 function goStep(n) {
