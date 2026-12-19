@@ -44,7 +44,7 @@ chmod +x chromium-policy-generator-*-linux-*
 ./chromium-policy-generator-*-linux-*
 ```
 
-The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only download is the policy templates. To quit, press **Ctrl+C** in the terminal window (or close that window); closing the browser tab leaves the program running.
+The program starts a small web server on your own computer (`http://127.0.0.1:8766`) and opens it in your browser. Nothing is sent anywhere; the only downloads are the policy templates and the community templates list. To quit, press **Ctrl+C** in the terminal window (or close that window); closing the browser tab leaves the program running.
 
 ### Policy templates download
 
@@ -86,9 +86,25 @@ A warning appears when settings marked *Recommended* would be applied as mandato
 
 The default file names are `chromium-policies.json` and `chromium-recommended.json`, or `chrome-policies.json` and `chrome-recommended.json` with Google Chrome. A name starting with `chromium` or `chrome` follows the browser picker; other names are kept.
 
+### Start from a template
+
+Click **Templates** at the top right to start from a ready-made set of settings, such as *Kiosk: one web app*, *Shared PC: nothing left behind*, *Privacy: send less data*, *Security baseline* or *Thin client baseline*. **Add to selection** merges a template into your selection; **Replace selection** starts from the template alone. **Show settings** lists what a template sets, and marks values that would replace ones you already chose.
+
+Templates come from the community repository [mathiastornblom/browser-policy-templates](https://github.com/mathiastornblom/browser-policy-templates) (the `chromium/` folder, shared with the Edge and Firefox generators). The program downloads the newest list when it starts and keeps a built-in copy for when it is offline or GitHub is blocked; the panel says which one you see, and **Refresh** downloads again.
+
+Every value is checked against the policy templates when you load a template. Settings that don't exist in the chosen browser, platform or version, or that have the wrong type of value, are skipped and listed. Templates that only work in Google Chrome can be used when Google Chrome is the browser. Some templates hold example values, such as an intranet address: those settings are marked **check value** in the table and the summary until you edit them.
+
+**Template sources** (at the bottom of the panel) lists where the templates come from: the community repository, the template repositories it lists in its `sources.json`, and any repository you add yourself. Type `owner/name` or paste a GitHub link and click **Add source** to read your team's own template repository; it must be public and have the same layout (`chromium/index.json`). Templates from other sources say where they come from. Sources you add are saved in the browser, like your selection.
+
+To make your own, select the settings and open **Save your selection as a template** at the bottom of the Templates panel. It downloads a template file that you can load again with **Import…**, or share by adding it to the community repository with a pull request (see its CONTRIBUTING page).
+
+### Help and guided tour
+
+The **?** button at the top right (or the `?` key) opens a help panel with a quick start and short explanations of every part of the program, and a button to take the guided tour. The tour starts by itself the first time you open the program, and points out the toolbar, categories, search, a setting row, Templates, Import and the summary.
+
 ### Import an earlier file
 
-Click **Import…** at the top right, or drag a `.json` file onto the page. Both a plain policy file and one wrapped in `{"policies": …}` are accepted. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
+Click **Import…** at the top right, or drag a `.json` file onto the page. Both a plain policy file and one wrapped in `{"policies": …}` are accepted, and so are template files. The settings in the file are added to the current selection (use **Clear all** first to start over). A file whose name contains `recommended` is imported as recommended settings, any other file as mandatory. Settings that don't exist in the templates, or whose value has the wrong type, are reported and skipped.
 
 Your current selection, browser, version and file names are also saved in the browser and come back the next time you start the program. They are saved per address, so if the program had to pick another port because 8766 was busy, start it again when the port is free, or import your file.
 
@@ -110,7 +126,7 @@ A plain JSON object of policy names and values, which is what Chromium and Googl
 | Chromium | `/setup/chromium/managed/` |
 | Google Chrome | `/setup/google-chrome/managed/` |
 
-The Google Chrome folder is not in Unicon's public documentation; check on a device that Google Chrome picks it up (`chrome://policy`) before rolling it out. The steps below use the Chromium folder; for Google Chrome, use `/setup/google-chrome/managed/` instead.
+The Google Chrome folder is the one eLux's own Chrome scripts use. The steps below use the Chromium folder; for Google Chrome, use `/setup/google-chrome/managed/` instead.
 
 On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. You can upload one file with all settings, or several files (for example one per topic); they all go in the same folder, and Chromium combines them. Settings in this folder are applied as mandatory, so users can't change them.
 
@@ -118,7 +134,20 @@ On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. 
 2. Add each downloaded `.json` file as a source, with a destination in `/setup/chromium/managed/`, for example `/setup/chromium/managed/policies.json`.
 3. Restart the devices. Open `chrome://policy` in the browser to check the active policies.
 
-Don't put the same policy in two files with different values: the browser does not say which one wins.
+When two files in the folder set the same policy, the browser uses the file whose name sorts last, and it doesn't merge lists across files. Avoid setting one policy in two of your own files.
+
+### Settings eLux sets itself
+
+eLux puts its own files in `/setup/google-chrome/managed/` too: `unicon_default_settings.json`, `unicon_extension_blocklist.json` (all extensions blocked), `unicon_url_blocklist.json` (`file://` blocked except the Downloads folder), `unicon_startup_settings.json` (proxy, single sign-on servers, download folder, local file access, home page and Home button of each application in Scout), `unicon_prompt_suppression.json` (no password and autofill prompts, when SuppressPrompts is on) and `google_chrome_memory_saver.json` (with the memory saver feature).
+
+With UniconOS as the target, the app marks these settings with an **eLux** tag (expand the row to see what eLux sets and when), and the summary tells you which value wins with your file name:
+
+- With the default name (`chrome-policies.json`), your file sorts before eLux's files, so **eLux's values win**. Set those values in Scout instead. This keeps eLux's own protections in place.
+- If you do mean to replace an eLux value, give your file a name that sorts after eLux's, for example `zz-chrome-policies.json`. The summary then lists which eLux values your file replaces.
+- The summary marks each such setting **eLux wins** or **overrides eLux**, and its message has buttons to rename the file either way (**Use my values** / **Let eLux's values win**) or to remove the settings from your file. With separate files for the two levels, only the file that holds the setting is renamed.
+- With the Chrome Enterprise (CEP) feature, eLux removes its extension and `file://` blocks so the cloud console manages them. `ExtensionInstallBlocklist`, `URLBlocklist` or `URLAllowlist` in your file would override the console there.
+
+The list is in [`web/elux.json`](web/elux.json); a test checks that every policy name in it exists.
 
 ## Other Linux systems
 
@@ -136,8 +165,10 @@ Paths vary by distribution and packaging. Snap and Flatpak builds in particular 
 ```
 -addr string     address to listen on (default "127.0.0.1:8766"; port 0 picks a free port)
 -no-browser      do not open a web browser automatically
--offline         use the built-in copy of the policy templates instead of downloading them
+-offline         use the built-in copies of the policy templates and community templates instead of downloading them
 -templates-url   where to download policy_templates.zip from (default: Google's official URL), for example a local mirror
+-community-url   where to download the community templates from (default: the chromium/index.json of browser-policy-templates), for example a fork
+-sources-url     where to download the list of other template repositories from (default: sources.json of browser-policy-templates)
 -version         print the version and exit
 ```
 
@@ -165,6 +196,13 @@ unzip -p /tmp/policy_templates.zip common/html/en-US/chrome_policy_list.html | g
 unzip -p /tmp/policy_templates.zip VERSION > templates/VERSION
 ```
 
+To refresh the built-in copy of the community templates:
+
+```bash
+curl -fsSL -o community/chromium.json https://raw.githubusercontent.com/mathiastornblom/browser-policy-templates/main/chromium/index.json
+go test ./...   # checks every template against the built-in policy list
+```
+
 ### Where the policy data comes from
 
 The templates zip no longer contains `policy_templates.json`; it has Windows ADMX/ADM files and an HTML policy list per language. The program parses `common/html/en-US/chrome_policy_list.html`, which has every policy's data type, options, "Supported on" versions, supported features (such as *Can Be Recommended*), description and example values.
@@ -173,7 +211,7 @@ The conflict rules are read from the policy descriptions each time the list is p
 
 ## Releases
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`). Pushing a tag that starts with `v` builds binaries for Windows, macOS and Linux (amd64 and arm64), bundles the newest policy list as the offline copy, and publishes them with checksums on the Releases page:
+Releases are built by GitHub Actions (`.github/workflows/release.yml`). Pushing a tag that starts with `v` builds binaries for Windows, macOS and Linux (amd64 and arm64), bundles the newest policy list and community templates as the offline copies, and publishes them with checksums on the Releases page:
 
 ```bash
 git tag v1.0.0

@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "browser": "chromium",
+  "templates": [
+    {
+      "id": "block-device-access",
+      "name": "Block device access from websites",
+      "description": "Websites can't ask for USB, HID, serial or Bluetooth devices, motion sensors, your location, local files and folders, or installed fonts. Good for thin clients and shared devices where no web app needs local hardware.",
+      "tags": [
+        "security",
+        "privacy",
+        "thin client",
+        "hardware"
+      ],
+      "author": "mathiastornblom",
+      "notes": "On eLux: eLux already blocks local file and folder access (DefaultFileSystemReadGuardSetting and ...WriteGuardSetting = 2) unless the application allows file system access in Scout. This template blocks reading even for those applications.",
+      "policies": {
+        "DefaultFileSystemReadGuardSetting": 2,
+        "DefaultGeolocationSetting": 2,
+        "DefaultLocalFontsSetting": 2,
+        "DefaultSensorsSetting": 2,
+        "DefaultSerialGuardSetting": 2,
+        "DefaultWebBluetoothGuardSetting": 2,
+        "DefaultWebHidGuardSetting": 2,
+        "DefaultWebUsbGuardSetting": 2
+      }
+    },
+    {
+      "id": "company-search-engine",
+      "name": "Company search engine",
+      "description": "Makes your own search service the default search engine in the address bar. Put your search address in DefaultSearchProviderSearchURL, with {searchTerms} where the search words go.",
+      "tags": [
+        "search",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "DefaultSearchProviderName",
+        "DefaultSearchProviderSearchURL",
+        "DefaultSearchProviderKeyword"
+      ],
+      "policies": {
+        "DefaultSearchProviderEnabled": true,
+        "DefaultSearchProviderKeyword": "search",
+        "DefaultSearchProviderName": "Company search",
+        "DefaultSearchProviderSearchURL": "https://search.example.com/?q={searchTerms}"
+      }
+    },
+    {
+      "id": "company-start-page",
+      "name": "Company start page and bookmarks",
+      "description": "Opens your intranet at start and on the Home button, and puts a managed bookmarks folder with company links on the bookmark bar. Users keep their own bookmarks next to it. Change the example addresses before you use it.",
+      "tags": [
+        "start page",
+        "bookmarks",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "HomepageLocation",
+        "RestoreOnStartupURLs",
+        "ManagedBookmarks"
+      ],
+      "notes": "On eLux: an application with a Homepage in Scout sets HomepageLocation, HomepageIsNewTabPage and ShowHomeButton itself, and eLux's values win over a file with the default name. Set the home page in Scout; the bookmarks and start pages still come from this template.",
+      "policies": {
+        "BookmarkBarEnabled": true,
+        "HomepageIsNewTabPage": false,
+        "HomepageLocation": "https://intranet.example.com/",
+        "ManagedBookmarks": [
+          {
+            "toplevel_name": "Company"
+          },
+          {
+            "name": "Intranet",
+            "url": "https://intranet.example.com/"
+          },
+          {
+            "name": "Help desk",
+            "url": "https://helpdesk.example.com/"
+          },
+          {
+            "name": "Time reporting",
+            "url": "https://time.example.com/"
+          }
+        ],
+        "RestoreOnStartup": 4,
+        "RestoreOnStartupURLs": [
+          "https://intranet.example.com/"
+        ],
+        "ShowHomeButton": true
+      }
+    },
+    {
+      "id": "low-memory-devices",
+      "name": "Devices with little memory",
+      "description": "Turns on Memory Saver, so tabs you haven't used for a while give back their memory, and stops the browser from keeping apps running in the background after it is closed. Helps older thin clients with 4 GB of memory or less.",
+      "tags": [
+        "thin client",
+        "performance",
+        "memory"
+      ],
+      "author": "mathiastornblom",
+      "notes": "On eLux: the Chrome memory saver feature, when installed, sets HighEfficiencyModeEnabled, MemorySaverModeSavings (2) and a memory limit itself, and its values win over a file with the default name. Use this template on devices without that feature.",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "HighEfficiencyModeEnabled": true,
+        "MemorySaverModeSavings": 1
+      }
+    },
+    {
+      "id": "chrome-no-google-account-or-ai",
+      "name": "Google Chrome: no Google sign-in, sync or AI",
+      "description": "For Google Chrome only. Turns off browser sign-in and sync, AI Mode and the generative AI helpers (Help me write, Tab compare, Create themes, AI in Autofill and DevTools), and stops Chrome from downloading the on-device AI model.",
+      "tags": [
+        "Google Chrome",
+        "AI",
+        "privacy"
+      ],
+      "author": "mathiastornblom",
+      "browsers": [
+        "chrome"
+      ],
+      "policies": {
+        "AIModeSettings": 1,
+        "AutofillGenAiSettings": 2,
+        "BrowserSignin": 0,
+        "BuiltInAIAPIsEnabled": false,
+        "CreateThemesSettings": 2,
+        "DevToolsGenAiSettings": 2,
+        "GenAILocalFoundationalModelSettings": 1,
+        "HelpMeWriteSettings": 2,
+        "SyncDisabled": true,
+        "TabCompareSettings": 2,
+        "ThirdPartyAiChatSettings": 1
+      }
+    },
+    {
+      "id": "kiosk-single-web-app",
+      "name": "Kiosk: one web app",
+      "description": "Opens one web address at start and on the Home button, and keeps users from wandering off: no incognito, guest mode or extra profiles, no developer tools, no downloads, no bookmark editing, and no local files. Change the example address before you use it.",
+      "tags": [
+        "kiosk",
+        "thin client",
+        "web app"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "HomepageLocation",
+        "RestoreOnStartupURLs",
+        "URLBlocklist"
+      ],
+      "notes": "On eLux: an application with a Homepage in Scout sets HomepageLocation, HomepageIsNewTabPage and ShowHomeButton itself, and eLux's values win over a file with the default name. Put the kiosk address in the application's Homepage in Scout. eLux already blocks file:// itself, except the Downloads folder.",
+      "policies": {
+        "BookmarkBarEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "DeveloperToolsAvailability": 2,
+        "DownloadRestrictions": 3,
+        "EditBookmarksEnabled": false,
+        "HomepageIsNewTabPage": false,
+        "HomepageLocation": "https://intranet.example.com/",
+        "IncognitoModeAvailability": 1,
+        "PasswordManagerEnabled": false,
+        "RestoreOnStartup": 4,
+        "RestoreOnStartupURLs": [
+          "https://intranet.example.com/"
+        ],
+        "ShowHomeButton": true,
+        "TaskManagerEndProcessEnabled": false,
+        "URLBlocklist": [
+          "file://*"
+        ]
+      }
+    },
+    {
+      "id": "privacy-less-data",
+      "name": "Privacy: send less data",
+      "description": "Turns off features that send typing, browsing or usage data to outside services: search suggestions, URL-keyed data collection, the spelling web service, network prediction, alternate error pages, and usage reports. Also blocks third-party cookies.",
+      "tags": [
+        "privacy",
+        "GDPR"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "AlternateErrorPagesEnabled": false,
+        "BlockThirdPartyCookies": true,
+        "DomainReliabilityAllowed": false,
+        "MetricsReportingEnabled": false,
+        "NetworkPredictionOptions": 2,
+        "PaymentMethodQueryEnabled": false,
+        "SearchSuggestEnabled": false,
+        "ShoppingListEnabled": false,
+        "SpellCheckServiceEnabled": false,
+        "UrlKeyedAnonymizedDataCollectionEnabled": false
+      }
+    },
+    {
+      "id": "proxy-pac-file",
+      "name": "Proxy from a PAC file",
+      "description": "Uses your proxy auto-configuration (PAC) script for every connection, and users can't change the proxy. Put the address of your own PAC file in ProxySettings. For a fixed proxy server instead, edit ProxySettings and choose fixed_servers.",
+      "tags": [
+        "proxy",
+        "network"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "ProxySettings"
+      ],
+      "notes": "On eLux: each application's proxy settings in Scout set ProxySettings every time Chrome starts, and they win over this file. Set the proxy in Scout on eLux; this template is for other Linux devices.",
+      "policies": {
+        "ProxySettings": {
+          "ProxyMode": "pac_script",
+          "ProxyPacUrl": "https://proxy.example.com/proxy.pac"
+        }
+      }
+    },
+    {
+      "id": "security-baseline",
+      "name": "Security baseline",
+      "description": "Standard Safe Browsing, blocks dangerous downloads and pop-ups, upgrades plain HTTP to HTTPS, keeps every site in its own process, turns off remote debugging, and blocks all extensions. Add the extensions you need to ExtensionInstallAllowlist, or change the blocklist.",
+      "tags": [
+        "security",
+        "hardening",
+        "baseline"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "ExtensionInstallBlocklist"
+      ],
+      "notes": "On eLux: eLux already blocks all extensions itself (ExtensionInstallBlocklist [\"*\"]), except with the Chrome Enterprise (CEP) feature, where the cloud manages extensions. With CEP, remove ExtensionInstallBlocklist from this template, or it overrides the cloud setting.",
+      "policies": {
+        "DefaultPopupsSetting": 2,
+        "DownloadRestrictions": 1,
+        "ExtensionInstallBlocklist": [
+          "*"
+        ],
+        "HttpsUpgradesEnabled": true,
+        "RemoteDebuggingAllowed": false,
+        "SafeBrowsingProtectionLevel": 1,
+        "SitePerProcess": true
+      }
+    },
+    {
+      "id": "shared-pc-no-traces",
+      "name": "Shared PC: nothing left behind",
+      "description": "For devices that many people use in turn. Every session starts with a fresh profile that is deleted when the browser closes, and the browser never offers to store passwords or form data.",
+      "tags": [
+        "shared device",
+        "privacy",
+        "thin client"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "ForceEphemeralProfiles": true,
+        "ImportAutofillFormData": false,
+        "ImportSavedPasswords": false,
+        "PasswordManagerEnabled": false
+      }
+    },
+    {
+      "id": "single-sign-on-kerberos",
+      "name": "Single sign-on with Kerberos",
+      "description": "Signs users in to intranet sites automatically with their Kerberos (Negotiate) or NTLM ticket instead of a password prompt, for the servers you list. Basic authentication over plain HTTP is not offered. Put your own domain in AuthServerAllowlist.",
+      "tags": [
+        "single sign-on",
+        "Kerberos",
+        "authentication",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "AuthServerAllowlist"
+      ],
+      "notes": "On eLux: each application's AllowSSOLists in Scout sets AuthServerAllowlist every time Chrome starts (empty when not set), and it wins over this file. Put your servers in AllowSSOLists in Scout; AuthSchemes from this template still applies.",
+      "policies": {
+        "AuthSchemes": "digest,ntlm,negotiate",
+        "AuthServerAllowlist": "*.example.com"
+      }
+    },
+    {
+      "id": "thin-client-baseline",
+      "name": "Thin client baseline",
+      "description": "A calm starting point for shared thin clients: no default-browser prompt, no saved or imported passwords, no extra profiles or guest mode, no apps running in the background, and no usage reports.",
+      "tags": [
+        "thin client",
+        "UniconOS",
+        "baseline"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "DefaultBrowserSettingEnabled": false,
+        "ImportAutofillFormData": false,
+        "ImportSavedPasswords": false,
+        "MetricsReportingEnabled": false,
+        "PasswordManagerEnabled": false,
+        "SuppressUnsupportedOSWarning": true
+      },
+      "recommended": {
+        "ShowHomeButton": true
+      }
+    },
+    {
+      "id": "video-meetings",
+      "name": "Video meetings: camera, microphone and screen sharing",
+      "description": "Lets your meeting service use the camera and microphone without asking every time, and allows screen sharing. Other sites still have to ask. Replace the example meeting address with the services you use.",
+      "tags": [
+        "video calls",
+        "webcam",
+        "microphone",
+        "thin client"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "AudioCaptureAllowedUrls",
+        "VideoCaptureAllowedUrls"
+      ],
+      "policies": {
+        "AudioCaptureAllowed": true,
+        "AudioCaptureAllowedUrls": [
+          "https://meet.example.com"
+        ],
+        "ScreenCaptureAllowed": true,
+        "VideoCaptureAllowed": true,
+        "VideoCaptureAllowedUrls": [
+          "https://meet.example.com"
+        ]
+      }
+    }
+  ]
+}

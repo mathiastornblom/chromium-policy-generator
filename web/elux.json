@@ -1,0 +1,87 @@
+{
+  "about": "Policy files that eLux puts in /setup/google-chrome/managed/ itself, from the eLux Google Chrome package. Chrome reads every file in the folder in name order; when two files set the same policy, the file whose name sorts last wins.",
+  "files": [
+    {
+      "file": "unicon_default_settings.json",
+      "when": "always",
+      "keys": {
+        "GSSAPILibraryName": "/usr/lib/x86_64-linux-gnu/libgssapi.so.3",
+        "AutoOpenFileTypes": ["ica", "rdp"]
+      }
+    },
+    {
+      "file": "unicon_extension_blocklist.json",
+      "when": "unless the Chrome Enterprise (CEP) feature is installed, which hands extensions to the cloud",
+      "keys": {
+        "ExtensionInstallBlocklist": ["*"]
+      }
+    },
+    {
+      "file": "unicon_url_blocklist.json",
+      "when": "unless the Chrome Enterprise (CEP) feature is installed, which hands URL filtering to the cloud",
+      "keys": {
+        "URLBlocklist": ["file://*"],
+        "URLAllowlist": ["file:///home/elux/Downloads/"]
+      }
+    },
+    {
+      "file": "unicon_startup_settings.json",
+      "when": "each time an eLux application starts Chrome, from the application's settings in Scout",
+      "keys": {
+        "ProxySettings": null,
+        "AuthServerAllowlist": null,
+        "AuthNegotiateDelegateAllowlist": null,
+        "GSSAPILibraryName": null,
+        "DefaultDownloadDirectory": "/home/elux/Downloads",
+        "DownloadDirectory": "/home/elux/Downloads",
+        "DefaultFileSystemReadGuardSetting": 2,
+        "DefaultFileSystemWriteGuardSetting": 2,
+        "HomepageLocation": null,
+        "HomepageIsNewTabPage": false,
+        "ShowHomeButton": true,
+        "PromotionsEnabled": false
+      },
+      "details": {
+        "ProxySettings": "from the application's proxy settings, every time",
+        "AuthServerAllowlist": "from the application's AllowSSOLists, every time, empty when not set",
+        "AuthNegotiateDelegateAllowlist": "from the application's AllowSSOLists, when set",
+        "GSSAPILibraryName": "the MIT Kerberos library, on newer images when AllowSSOLists is set",
+        "DefaultFileSystemReadGuardSetting": "unless the application allows file system access in Scout",
+        "DefaultFileSystemWriteGuardSetting": "unless the application allows file system access in Scout",
+        "HomepageLocation": "when the application has a Homepage in Scout",
+        "HomepageIsNewTabPage": "when the application has a Homepage in Scout",
+        "ShowHomeButton": "when the application has a Homepage in Scout"
+      }
+    },
+    {
+      "file": "unicon_prompt_suppression.json",
+      "when": "when SuppressPrompts is on in the device's browser settings",
+      "keys": {
+        "PasswordManagerEnabled": false,
+        "AutofillAddressEnabled": false,
+        "AutofillCreditCardEnabled": false,
+        "AutoLaunchProtocolsFromOrigins": null
+      },
+      "details": {
+        "AutoLaunchProtocolsFromOrigins": "Citrix protocols for the configured StoreFront addresses"
+      }
+    },
+    {
+      "file": "google_chrome_memory_saver.json",
+      "when": "when the Chrome memory saver feature is installed",
+      "keys": {
+        "HighEfficiencyModeEnabled": true,
+        "MemorySaverModeSavings": 2,
+        "TotalMemoryLimitMb": null
+      },
+      "details": {
+        "TotalMemoryLimitMb": "device memory minus 4 GB, at least 2048"
+      }
+    }
+  ],
+  "cep": ["ExtensionInstallBlocklist", "URLBlocklist", "URLAllowlist"],
+  "related": {
+    "ExtensionInstallForcelist": "On eLux, Chrome may only download extensions (background networking) when ExtensionInstallForcelist or ExtensionInstallAllowlist is in the folder, so set one of them for extensions you install.",
+    "ExtensionInstallAllowlist": "On eLux, ExtensionInstallBlocklist [\"*\"] blocks every extension; list the ones you allow here. This also lets Chrome download them (background networking)."
+  }
+}
