@@ -43,6 +43,12 @@ func checkTemplateValue(p Policy, raw json.RawMessage) string {
 			}
 		}
 	default:
+		if _, isList := p.Example.([]any); isList {
+			if _, ok := v.([]any); !ok {
+				return "want a JSON list"
+			}
+			break
+		}
 		if _, ok := v.(map[string]any); !ok {
 			return "want a JSON object"
 		}
@@ -162,33 +168,108 @@ func TestParseCommunity(t *testing.T) {
 	}
 }
 
+func TestResolveSource(t *testing.T) {
+	for in, want := range map[string]string{
+		"acme/policy-templates":                                "https://raw.githubusercontent.com/acme/policy-templates/HEAD/chromium/index.json",
+		"https://github.com/acme/policy-templates":             "https://raw.githubusercontent.com/acme/policy-templates/HEAD/chromium/index.json",
+		"https://github.com/acme/policy-templates.git":         "https://raw.githubusercontent.com/acme/policy-templates/HEAD/chromium/index.json",
+		"https://github.com/acme/policy-templates/tree/stable": "https://raw.githubusercontent.com/acme/policy-templates/stable/chromium/index.json",
+		"https://example.com/templates/index.json":             "https://example.com/templates/index.json",
+	} {
+		got, _, err := resolveSource(in, "")
+		if err != nil || got != want {
+			t.Errorf("%s: got %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "http://example.com/index.json", "file:///etc/passwd", "acme", "https://example.com/page", "a/b/c"} {
+		if got, _, err := resolveSource(bad, ""); err == nil {
+			t.Errorf("%q accepted as %q", bad, got)
+		}
+	}
+	if _, _, err := resolveSource("acme/x", "../main"); err == nil {
+		t.Error("bad branch accepted")
+	}
+}
+
 func TestCommunityFetchAndFallback(t *testing.T) {
-	old := communityURL
-	defer func() { communityURL = old }()
+	oldC, oldS := communityURL, sourcesURL
+	defer func() { communityURL, sourcesURL = oldC, oldS }()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/missing" {
+		switch r.URL.Path {
+		case "/missing", "/sources-missing":
 			http.NotFound(w, r)
-			return
+		case "/sources.json":
+			// A listed source whose address is not on GitHub is skipped.
+			w.Write([]byte(`{"schema":1,"sources":[{"id":"x","name":"X","repo":"not a repo"}]}`))
+		case "/other/index.json":
+			w.Write([]byte(`{"schema":1,"templates":[{"id":"live","name":"Other","description":"x","policies":{"ShowHomeButton":false}}]}`))
+		default:
+			w.Write([]byte(`{"schema":1,"templates":[{"id":"live","name":"Live","description":"x","policies":{"ShowHomeButton":true}}]}`))
 		}
-		w.Write([]byte(`{"schema":1,"templates":[{"id":"live","name":"Live","description":"x","policies":{"ShowHomeButton":true}}]}`))
 	}))
 	defer srv.Close()
-
+	// The test server is plain http; resolveSource only takes https, so extra sources
+	// are tested through a source address it rejects and through the listed sources.
 	communityURL = srv.URL + "/index.json"
-	res, err := (&communityCache{}).get(false, false)
-	if err != nil || res.Source != "live" || len(res.Templates) != 1 || res.Templates[0].ID != "live" {
+	sourcesURL = srv.URL + "/sources.json"
+	res, err := (&communityCache{}).get(false, false, "not/a/repo/at/all", "acme")
+	if err != nil || res.Source != "live" || len(res.Templates) != 1 || res.Templates[0].ID != "live" || res.Templates[0].Source != "community" {
 		t.Fatalf("live: %+v %v", res, err)
+	}
+	if len(res.Sources) != 3 || res.Sources[1].Kind != "yours" || res.Sources[1].Reason == "" {
+		t.Errorf("sources: %+v", res.Sources)
 	}
 
 	communityURL = srv.URL + "/missing"
+	sourcesURL = srv.URL + "/sources-missing"
 	res, err = (&communityCache{}).get(false, false)
 	if err != nil || res.Source != "embedded" || res.Reason == "" || len(res.Templates) < 5 {
 		t.Fatalf("fallback: %+v %v", res, err)
 	}
 
-	res, err = (&communityCache{}).get(true, false)
-	if err != nil || res.Source != "embedded" || res.Reason != "" {
+	res, err = (&communityCache{}).get(true, false, "acme/templates")
+	if err != nil || res.Source != "embedded" || res.Reason != "" || len(res.Sources) != 2 || res.Sources[1].OK {
 		t.Fatalf("offline: %+v %v", res, err)
+	}
+}
+
+func TestListedAndExtraSources(t *testing.T) {
+	oldC, oldS := communityURL, sourcesURL
+	defer func() { communityURL, sourcesURL = oldC, oldS }()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sources.json":
+			w.Write([]byte(`{"schema":1,"sources":[{"id":"team","name":"Team","repo":"` + "https://" + r.Host + `/team/index.json"}]}`))
+		case "/team/index.json":
+			w.Write([]byte(`{"schema":1,"templates":[{"id":"t1","name":"Team one","description":"x","policies":{"ShowHomeButton":true}}]}`))
+		case "/gone/index.json":
+			http.NotFound(w, r)
+		case "/mine/index.json":
+			w.Write([]byte(`{"schema":1,"templates":[{"id":"m1","name":"Mine","description":"x","policies":{"ShowHomeButton":true}}]}`))
+		default:
+			w.Write([]byte(`{"schema":1,"templates":[{"id":"c1","name":"Community","description":"x","policies":{"ShowHomeButton":true}}]}`))
+		}
+	}))
+	defer srv.Close()
+	oldClient := newHTTPClientHook
+	newHTTPClientHook = func(c *http.Client) { c.Transport = srv.Client().Transport }
+	defer func() { newHTTPClientHook = oldClient }()
+
+	communityURL = srv.URL + "/index.json"
+	sourcesURL = srv.URL + "/sources.json"
+	res, err := (&communityCache{}).get(false, false, srv.URL+"/mine/index.json", srv.URL+"/gone/index.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, tm := range res.Templates {
+		got[tm.ID] = tm.Source
+	}
+	if got["c1"] != "community" || got["t1"] != "listed-team" || got["m1"] != "yours-1" || len(got) != 3 {
+		t.Errorf("templates: %v", got)
+	}
+	if len(res.Sources) != 4 || !res.Sources[1].OK || !res.Sources[2].OK || res.Sources[3].OK || res.Sources[3].Reason == "" {
+		t.Errorf("sources: %+v", res.Sources)
 	}
 }

@@ -94,6 +94,8 @@ Templates come from the community repository [mathiastornblom/browser-policy-tem
 
 Every value is checked against the policy templates when you load a template. Settings that don't exist in the chosen browser, platform or version, or that have the wrong type of value, are skipped and listed. Templates that only work in Google Chrome can be used when Google Chrome is the browser. Some templates hold example values, such as an intranet address: those settings are marked **check value** in the table and the summary until you edit them.
 
+**Template sources** (at the bottom of the panel) lists where the templates come from: the community repository, the template repositories it lists in its `sources.json`, and any repository you add yourself. Type `owner/name` or paste a GitHub link and click **Add source** to read your team's own template repository; it must be public and have the same layout (`chromium/index.json`). Templates from other sources say where they come from. Sources you add are saved in the browser, like your selection.
+
 To make your own, select the settings and open **Save your selection as a template** at the bottom of the Templates panel. It downloads a template file that you can load again with **Import…**, or share by adding it to the community repository with a pull request (see its CONTRIBUTING page).
 
 ### Help and guided tour
@@ -153,6 +155,7 @@ Paths vary by distribution and packaging. Snap and Flatpak builds in particular 
 -offline         use the built-in copies of the policy templates and community templates instead of downloading them
 -templates-url   where to download policy_templates.zip from (default: Google's official URL), for example a local mirror
 -community-url   where to download the community templates from (default: the chromium/index.json of browser-policy-templates), for example a fork
+-sources-url     where to download the list of other template repositories from (default: sources.json of browser-policy-templates)
 -version         print the version and exit
 ```
 

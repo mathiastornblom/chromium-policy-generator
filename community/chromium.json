@@ -3,6 +3,108 @@
   "browser": "chromium",
   "templates": [
     {
+      "id": "block-device-access",
+      "name": "Block device access from websites",
+      "description": "Websites can't ask for USB, HID, serial or Bluetooth devices, motion sensors, your location, local files and folders, or installed fonts. Good for thin clients and shared devices where no web app needs local hardware.",
+      "tags": [
+        "security",
+        "privacy",
+        "thin client",
+        "hardware"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "DefaultFileSystemReadGuardSetting": 2,
+        "DefaultGeolocationSetting": 2,
+        "DefaultLocalFontsSetting": 2,
+        "DefaultSensorsSetting": 2,
+        "DefaultSerialGuardSetting": 2,
+        "DefaultWebBluetoothGuardSetting": 2,
+        "DefaultWebHidGuardSetting": 2,
+        "DefaultWebUsbGuardSetting": 2
+      }
+    },
+    {
+      "id": "company-search-engine",
+      "name": "Company search engine",
+      "description": "Makes your own search service the default search engine in the address bar. Put your search address in DefaultSearchProviderSearchURL, with {searchTerms} where the search words go.",
+      "tags": [
+        "search",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "DefaultSearchProviderName",
+        "DefaultSearchProviderSearchURL",
+        "DefaultSearchProviderKeyword"
+      ],
+      "policies": {
+        "DefaultSearchProviderEnabled": true,
+        "DefaultSearchProviderKeyword": "search",
+        "DefaultSearchProviderName": "Company search",
+        "DefaultSearchProviderSearchURL": "https://search.example.com/?q={searchTerms}"
+      }
+    },
+    {
+      "id": "company-start-page",
+      "name": "Company start page and bookmarks",
+      "description": "Opens your intranet at start and on the Home button, and puts a managed bookmarks folder with company links on the bookmark bar. Users keep their own bookmarks next to it. Change the example addresses before you use it.",
+      "tags": [
+        "start page",
+        "bookmarks",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "HomepageLocation",
+        "RestoreOnStartupURLs",
+        "ManagedBookmarks"
+      ],
+      "policies": {
+        "BookmarkBarEnabled": true,
+        "HomepageIsNewTabPage": false,
+        "HomepageLocation": "https://intranet.example.com/",
+        "ManagedBookmarks": [
+          {
+            "toplevel_name": "Company"
+          },
+          {
+            "name": "Intranet",
+            "url": "https://intranet.example.com/"
+          },
+          {
+            "name": "Help desk",
+            "url": "https://helpdesk.example.com/"
+          },
+          {
+            "name": "Time reporting",
+            "url": "https://time.example.com/"
+          }
+        ],
+        "RestoreOnStartup": 4,
+        "RestoreOnStartupURLs": [
+          "https://intranet.example.com/"
+        ],
+        "ShowHomeButton": true
+      }
+    },
+    {
+      "id": "low-memory-devices",
+      "name": "Devices with little memory",
+      "description": "Turns on Memory Saver, so tabs you haven't used for a while give back their memory, and stops the browser from keeping apps running in the background after it is closed. Helps older thin clients with 4 GB of memory or less.",
+      "tags": [
+        "thin client",
+        "performance",
+        "memory"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "HighEfficiencyModeEnabled": true,
+        "MemorySaverModeSavings": 1
+      }
+    },
+    {
       "id": "chrome-no-google-account-or-ai",
       "name": "Google Chrome: no Google sign-in, sync or AI",
       "description": "For Google Chrome only. Turns off browser sign-in and sync, AI Mode and the generative AI helpers (Help me write, Tab compare, Create themes, AI in Autofill and DevTools), and stops Chrome from downloading the on-device AI model.",
@@ -89,6 +191,25 @@
       }
     },
     {
+      "id": "proxy-pac-file",
+      "name": "Proxy from a PAC file",
+      "description": "Uses your proxy auto-configuration (PAC) script for every connection, and users can't change the proxy. Put the address of your own PAC file in ProxySettings. For a fixed proxy server instead, edit ProxySettings and choose fixed_servers.",
+      "tags": [
+        "proxy",
+        "network"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "ProxySettings"
+      ],
+      "policies": {
+        "ProxySettings": {
+          "ProxyMode": "pac_script",
+          "ProxyPacUrl": "https://proxy.example.com/proxy.pac"
+        }
+      }
+    },
+    {
       "id": "security-baseline",
       "name": "Security baseline",
       "description": "Standard Safe Browsing, blocks dangerous downloads and pop-ups, upgrades plain HTTP to HTTPS, keeps every site in its own process, turns off remote debugging, and blocks all extensions. Add the extensions you need to ExtensionInstallAllowlist, or change the blocklist.",
@@ -134,6 +255,25 @@
       }
     },
     {
+      "id": "single-sign-on-kerberos",
+      "name": "Single sign-on with Kerberos",
+      "description": "Signs users in to intranet sites automatically with their Kerberos (Negotiate) or NTLM ticket instead of a password prompt, for the servers you list. Basic authentication over plain HTTP is not offered. Put your own domain in AuthServerAllowlist.",
+      "tags": [
+        "single sign-on",
+        "Kerberos",
+        "authentication",
+        "intranet"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "AuthServerAllowlist"
+      ],
+      "policies": {
+        "AuthSchemes": "digest,ntlm,negotiate",
+        "AuthServerAllowlist": "*.example.com"
+      }
+    },
+    {
       "id": "thin-client-baseline",
       "name": "Thin client baseline",
       "description": "A calm starting point for shared thin clients: no default-browser prompt, no saved or imported passwords, no extra profiles or guest mode, no apps running in the background, and no usage reports.",
@@ -156,6 +296,33 @@
       },
       "recommended": {
         "ShowHomeButton": true
+      }
+    },
+    {
+      "id": "video-meetings",
+      "name": "Video meetings: camera, microphone and screen sharing",
+      "description": "Lets your meeting service use the camera and microphone without asking every time, and allows screen sharing. Other sites still have to ask. Replace the example meeting address with the services you use.",
+      "tags": [
+        "video calls",
+        "webcam",
+        "microphone",
+        "thin client"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "AudioCaptureAllowedUrls",
+        "VideoCaptureAllowedUrls"
+      ],
+      "policies": {
+        "AudioCaptureAllowed": true,
+        "AudioCaptureAllowedUrls": [
+          "https://meet.example.com"
+        ],
+        "ScreenCaptureAllowed": true,
+        "VideoCaptureAllowed": true,
+        "VideoCaptureAllowedUrls": [
+          "https://meet.example.com"
+        ]
       }
     }
   ]

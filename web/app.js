@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const DOCS = "https://chromeenterprise.google/policies/#";
 const STORE = "cpg-state-v1";
 const TOUR_KEY = "cpg-tour-v1"; // set once the guided tour was shown
+const SOURCES_KEY = "cpg-template-sources"; // template repositories added in the page
 const PLATFORMS = { linux: "Linux", windows: "Windows", mac: "macOS", chromeos: "ChromeOS", android: "Android", ios: "iOS", fuchsia: "Fuchsia", all: "All platforms" };
 const BROWSERS = { chromium: "Chromium", chrome: "Google Chrome" };
 // Where the policy files go, per target and browser.
@@ -91,6 +92,7 @@ function typeLabel(def) {
   if (def.enum && def.type === "integer") return "Integer, choice";
   if (def.enum && def.type === "string") return "String, choice";
   if (def.enum && def.type === "list") return "List, choice";
+  if (takesList(def)) return "List (JSON)";
   return TYPE_LABEL[def.type];
 }
 
@@ -101,9 +103,15 @@ function checkValue(def, v) {
     case "integer": return Number.isInteger(v) ? "" : "must be a whole number";
     case "string": return typeof v === "string" ? "" : "must be a text value";
     case "list": return Array.isArray(v) && v.every((x) => typeof x === "string") ? "" : "must be a list of strings";
-    default: return v && typeof v === "object" && !Array.isArray(v) ? "" : "must be a JSON object";
+    default:
+      // Some dictionary policies, such as ManagedBookmarks, take a JSON list.
+      if (takesList(def)) return Array.isArray(v) ? "" : "must be a JSON list";
+      return v && typeof v === "object" && !Array.isArray(v) ? "" : "must be a JSON object";
   }
 }
+
+// takesList: a dictionary policy whose value is a JSON list (the templates' example is one).
+const takesList = (def) => (def.type === "dict" || def.type === "external") && Array.isArray(def.example);
 
 function summarize(p) {
   if (!p.enabled) return { text: "Not configured", title: "" };
@@ -114,7 +122,7 @@ function summarize(p) {
   else if (choice) text = `${choice.caption} (${JSON.stringify(v)})`;
   else if (typeof v === "string") text = v === "" ? "(empty)" : v;
   else if (typeof v === "number") text = String(v);
-  else if (Array.isArray(v)) text = v.join(", ") || "(empty list)";
+  else if (Array.isArray(v)) text = v.every((x) => typeof x !== "object") ? v.join(", ") || "(empty list)" : `${v.length} entries`;
   else if (v && typeof v === "object") text = Object.keys(v).join(", ") || "(empty)";
   else text = JSON.stringify(v);
   return { text, title: JSON.stringify(v, null, 2) };
@@ -129,7 +137,7 @@ function buildForm(def, value) {
   if (def.type === "integer") return numberField(value);
   if (def.type === "string") return textField(value, def.example);
   if (def.type === "list") return def.enum ? multiField(def.enum, value) : listField(value, def.example);
-  return jsonField(value, def.example);
+  return jsonField(value, def.example, takesList(def));
 }
 
 function boolField(value) {
@@ -213,19 +221,21 @@ function multiField(choices, value) {
   return { el: box, get: () => choices.filter((_, i) => boxes[i].checked).map((c) => c.value) };
 }
 
-function jsonField(value, example) {
+function jsonField(value, example, list) {
   const ta = el("textarea");
-  ta.value = JSON.stringify(value ?? {}, null, 2);
+  ta.value = JSON.stringify(value ?? (list ? [] : {}), null, 2);
   ta.rows = Math.min(24, Math.max(6, ta.value.split("\n").length + 1));
   const box = el("div");
-  const hint = example ? "JSON object. Prefilled with the example from the policy templates; edit it to fit." : "JSON object.";
+  const kind = list ? "JSON list" : "JSON object";
+  const hint = example ? `${kind}. Prefilled with the example from the policy templates; edit it to fit.` : `${kind}.`;
   box.append(ta, el("p", "hint", hint));
   return {
     el: box,
     get: (errors) => {
       try {
         const v = JSON.parse(ta.value);
-        if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("the value must be a JSON object { … }");
+        if (list && !Array.isArray(v)) throw new Error("the value must be a JSON list [ … ]");
+        if (!list && (!v || typeof v !== "object" || Array.isArray(v))) throw new Error("the value must be a JSON object { … }");
         ta.classList.remove("invalid");
         return v;
       } catch (e) {
@@ -822,14 +832,27 @@ function hideNotice() { $("notice").hidden = true; }
 // Ready-made policy sets from the community repository (see community.go).
 let community = null; // { source, url, repo, reason, templates }
 
+function ownSources() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SOURCES_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch (_) { return []; }
+}
+function setOwnSources(list) {
+  try { localStorage.setItem(SOURCES_KEY, JSON.stringify(list)); } catch (_) { /* storage may be unavailable */ }
+}
+
 async function loadCommunity(refresh) {
   $("tplSource").textContent = "Loading templates…";
   try {
-    const res = await fetch("/api/community-templates" + (refresh ? "?refresh=1" : ""));
+    const q = new URLSearchParams();
+    if (refresh) q.set("refresh", "1");
+    for (const s of ownSources()) q.append("extra", s);
+    const res = await fetch("/api/community-templates" + (q.size ? "?" + q : ""));
     if (!res.ok) throw new Error(await res.text());
     community = await res.json();
   } catch (e) {
-    community = { source: "error", reason: e.message, templates: [] };
+    community = { source: "error", reason: e.message, templates: [], sources: [] };
   }
   $("tplRepoLink").href = community.repo || "https://github.com/mathiastornblom/browser-policy-templates";
   renderTemplates();
@@ -858,22 +881,64 @@ function tplCheck(t) {
 
 function renderTemplates() {
   if (!community) return;
+  const others = (community.sources || []).filter((x) => x.kind !== "community" && x.ok).length;
+  const from = others ? ` from ${others + 1} sources` : "";
   const src = community.source === "live"
-    ? `${community.templates.length} templates from the community repository`
+    ? `${community.templates.length} templates${from || " from the community repository"}`
     : community.source === "embedded"
-      ? `${community.templates.length} built-in templates` + (community.reason ? ` (could not download the newest: ${community.reason})` : " (offline mode)")
+      ? `${community.templates.length} templates${from}, community ones built in` + (community.reason ? ` (could not download the newest: ${community.reason})` : " (offline mode)")
       : `Could not load templates: ${community.reason}`;
+  renderSources();
   $("tplSource").textContent = src;
   $("tplSource").title = community.url || "";
   const terms = $("tplSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const list = community.templates.filter((t) => {
-    const hay = [t.name, t.description, ...(t.tags || []), t.author || "", ...tplEntries(t).map((e) => e[0])].join(" ").toLowerCase();
+    const hay = [t.name, t.description, ...(t.tags || []), t.author || "", sourceOf(t).name || "", ...tplEntries(t).map((e) => e[0])].join(" ").toLowerCase();
     return terms.every((w) => hay.includes(w));
   });
   // Templates for the current browser first.
   list.sort((a, b) => Number(tplFits(b)) - Number(tplFits(a)));
   $("tplList").replaceChildren(...list.map(templateCard));
   if (!list.length) $("tplList").append(el("p", "empty", community.templates.length ? "No templates match." : "No templates available."));
+}
+
+const sourceOf = (t) => (community.sources || []).find((x) => x.id === t.source) || { id: t.source || "", name: "", kind: "community" };
+const safeRepo = (u) => (typeof u === "string" && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(u) ? u : "");
+const SOURCE_KIND = { community: "community repository", listed: "listed in the community repository", yours: "added by you" };
+
+function renderSources() {
+  const list = community.sources || [];
+  $("tplSourceList").replaceChildren(...list.map((x) => {
+    const li = el("li");
+    const repo = safeRepo(x.repo);
+    let name;
+    if (repo) { name = el("a", "src-name", x.name); name.href = repo; name.target = "_blank"; name.rel = "noopener"; }
+    else name = el("span", "src-name", x.name);
+    li.append(name, el("span", "muted small", SOURCE_KIND[x.kind] || x.kind));
+    li.append(x.ok ? el("span", "muted small", `${x.count} templates`) : el("span", "msg warn", x.reason || "Not read."));
+    if (x.kind === "yours") {
+      const rm = el("button", "btn-link small", "Remove");
+      rm.type = "button";
+      rm.addEventListener("click", () => {
+        setOwnSources(ownSources().filter((v) => v !== x.name));
+        loadCommunity(false);
+      });
+      li.append(rm);
+    }
+    return li;
+  }));
+}
+
+function addSource() {
+  const v = $("tplSourceInput").value.trim();
+  if (!v) return;
+  const own = ownSources();
+  if (own.includes(v)) { $("tplSourceMsg").textContent = "That source is already in the list."; return; }
+  own.push(v);
+  setOwnSources(own);
+  $("tplSourceInput").value = "";
+  $("tplSourceMsg").textContent = "";
+  loadCommunity(false);
 }
 
 function templateCard(t) {
@@ -892,6 +957,8 @@ function templateCard(t) {
   const nr = entries.length - nm;
   const meta = [`${entries.length} settings` + (nr ? ` (${nm} mandatory, ${nr} recommended)` : "")];
   if (t.author) meta.push(`by ${t.author}`);
+  const src = sourceOf(t);
+  if (src.kind !== "community" && src.name) meta.push(`from ${src.name}${src.kind === "yours" ? " (added by you, not reviewed)" : ""}`);
   if (t.minVersion) meta.push(`for version ${t.minVersion} and later`);
   card.append(el("div", "tpl-meta", meta.join(" · ")));
   if (t.review && t.review.length) card.append(el("p", "msg warn", `Change before use: ${t.review.join(", ")}.`));
@@ -1311,6 +1378,8 @@ function wire() {
   for (const id of ["tplPanel", "helpPanel"]) $(id).addEventListener("click", (e) => { if (e.target === $(id)) closePanel(id); });
   $("tplSearch").addEventListener("input", renderTemplates);
   $("tplRefresh").addEventListener("click", () => loadCommunity(true));
+  $("tplSourceAdd").addEventListener("click", addSource);
+  $("tplSourceInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addSource(); });
   $("tplDownload").addEventListener("click", downloadTemplate);
   $("tourBtn").addEventListener("click", startTour);
 

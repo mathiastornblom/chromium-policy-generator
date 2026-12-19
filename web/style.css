@@ -285,3 +285,10 @@ kbd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem; 
 .tour-card p { margin: 0 0 .9rem; line-height: 1.5; font-size: .9rem; }
 .tour-buttons { display: flex; gap: .5rem; align-items: center; }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
+.tpl-sources { list-style: none; margin: .4rem 0 .6rem; padding: 0; display: grid; gap: .35rem; }
+.tpl-sources li { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; font-size: .88rem; }
+.tpl-sources .src-name { font-weight: 600; }
+.tpl-sources .btn-link { margin-left: auto; }
+.tpl-add { display: flex; gap: .6rem; align-items: center; }
+.tpl-add input { flex: 1; min-width: 14rem; }
+.tpl-card .tpl-from a { color: var(--accent); }

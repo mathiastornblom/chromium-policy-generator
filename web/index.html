@@ -202,6 +202,18 @@
           <button id="tplRefresh" class="btn-link small" type="button" title="Download the community templates again">Refresh</button>
         </div>
         <div id="tplList" class="tpl-list"></div>
+        <details id="tplSources" class="ed-section tpl-save">
+          <summary>Template sources</summary>
+          <div class="ed-text">
+            <p>Templates come from the community repository and from the template repositories it lists. You can also add any repository that uses the same layout, such as your team's own: type <code>owner/name</code> or paste its GitHub link. Templates from sources you add are not reviewed by anyone else, so look at their settings before you use them.</p>
+            <ul id="tplSourceList" class="tpl-sources"></ul>
+            <div class="row tpl-add">
+              <input id="tplSourceInput" type="text" placeholder="owner/name or https://github.com/owner/name">
+              <button id="tplSourceAdd" class="btn-outline btn-small" type="button">Add source</button>
+            </div>
+            <p id="tplSourceMsg" class="hint"></p>
+          </div>
+        </details>
         <details id="tplSave" class="ed-section tpl-save">
           <summary>Save your selection as a template</summary>
           <div class="ed-text">
@@ -266,7 +278,7 @@
           <summary>Templates</summary>
           <p><strong>Templates</strong> are ready-made sets of settings, such as a kiosk, a shared PC or a privacy baseline. They come from a community repository on GitHub, downloaded when the program starts; a copy is built in for when you are offline.</p>
           <p><em>Add to selection</em> merges a template into what you have; <em>Replace selection</em> starts from the template alone. Settings marked <span class="tag review">check value</span> hold an example, such as an intranet address: edit them before you download. Templates for Google Chrome only can be used when Google Chrome is the browser.</p>
-          <p>To make your own, select the settings and use <em>Save your selection as a template</em> at the bottom of the Templates panel.</p>
+          <p>To make your own, select the settings and use <em>Save your selection as a template</em> at the bottom of the Templates panel. Under <em>Template sources</em> you can add your team's own template repository on GitHub.</p>
         </details>
         <details>
           <summary>Import and saved selection</summary>

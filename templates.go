@@ -55,8 +55,15 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	tr.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	tr.TLSHandshakeTimeout = 10 * time.Second
 	tr.ResponseHeaderTimeout = 20 * time.Second
-	return &http.Client{Timeout: timeout, Transport: tr}
+	c := &http.Client{Timeout: timeout, Transport: tr}
+	if newHTTPClientHook != nil {
+		newHTTPClientHook(c)
+	}
+	return c
 }
+
+// newHTTPClientHook lets tests change the HTTP clients, for example to trust a test server.
+var newHTTPClientHook func(*http.Client)
 
 // friendlyError explains a download error in plain language.
 func friendlyError(err error) string { return friendlyErrorFor(templatesURL, err) }

@@ -44,6 +44,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.StringVar(&templatesURL, "templates-url", defaultTemplatesURL, "where to download policy_templates.zip from")
 	flag.StringVar(&communityURL, "community-url", defaultCommunityURL, "where to download the community templates index from")
+	flag.StringVar(&sourcesURL, "sources-url", defaultSourcesURL, "where to download the list of other template repositories from")
 	flag.Parse()
 
 	if *showVersion {
@@ -87,7 +88,8 @@ func main() {
 		json.NewEncoder(w).Encode(s)
 	})
 	mux.HandleFunc("/api/community-templates", func(w http.ResponseWriter, r *http.Request) {
-		res, err := community.get(*offline, r.URL.Query().Get("refresh") == "1")
+		q := r.URL.Query()
+		res, err := community.get(*offline, q.Get("refresh") == "1", q["extra"]...)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
