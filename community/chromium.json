@@ -13,6 +13,7 @@
         "hardware"
       ],
       "author": "mathiastornblom",
+      "notes": "On eLux: eLux already blocks local file and folder access (DefaultFileSystemReadGuardSetting and ...WriteGuardSetting = 2) unless the application allows file system access in Scout. This template blocks reading even for those applications.",
       "policies": {
         "DefaultFileSystemReadGuardSetting": 2,
         "DefaultGeolocationSetting": 2,
@@ -60,6 +61,7 @@
         "RestoreOnStartupURLs",
         "ManagedBookmarks"
       ],
+      "notes": "On eLux: an application with a Homepage in Scout sets HomepageLocation, HomepageIsNewTabPage and ShowHomeButton itself, and eLux's values win over a file with the default name. Set the home page in Scout; the bookmarks and start pages still come from this template.",
       "policies": {
         "BookmarkBarEnabled": true,
         "HomepageIsNewTabPage": false,
@@ -98,6 +100,7 @@
         "memory"
       ],
       "author": "mathiastornblom",
+      "notes": "On eLux: the Chrome memory saver feature, when installed, sets HighEfficiencyModeEnabled, MemorySaverModeSavings (2) and a memory limit itself, and its values win over a file with the default name. Use this template on devices without that feature.",
       "policies": {
         "BackgroundModeEnabled": false,
         "HighEfficiencyModeEnabled": true,
@@ -146,6 +149,7 @@
         "RestoreOnStartupURLs",
         "URLBlocklist"
       ],
+      "notes": "On eLux: an application with a Homepage in Scout sets HomepageLocation, HomepageIsNewTabPage and ShowHomeButton itself, and eLux's values win over a file with the default name. Put the kiosk address in the application's Homepage in Scout. eLux already blocks file:// itself, except the Downloads folder.",
       "policies": {
         "BookmarkBarEnabled": false,
         "BrowserAddPersonEnabled": false,
@@ -202,6 +206,7 @@
       "review": [
         "ProxySettings"
       ],
+      "notes": "On eLux: each application's proxy settings in Scout set ProxySettings every time Chrome starts, and they win over this file. Set the proxy in Scout on eLux; this template is for other Linux devices.",
       "policies": {
         "ProxySettings": {
           "ProxyMode": "pac_script",
@@ -222,6 +227,7 @@
       "review": [
         "ExtensionInstallBlocklist"
       ],
+      "notes": "On eLux: eLux already blocks all extensions itself (ExtensionInstallBlocklist [\"*\"]), except with the Chrome Enterprise (CEP) feature, where the cloud manages extensions. With CEP, remove ExtensionInstallBlocklist from this template, or it overrides the cloud setting.",
       "policies": {
         "DefaultPopupsSetting": 2,
         "DownloadRestrictions": 1,
@@ -268,6 +274,7 @@
       "review": [
         "AuthServerAllowlist"
       ],
+      "notes": "On eLux: each application's AllowSSOLists in Scout sets AuthServerAllowlist every time Chrome starts (empty when not set), and it wins over this file. Put your servers in AllowSSOLists in Scout; AuthSchemes from this template still applies.",
       "policies": {
         "AuthSchemes": "digest,ntlm,negotiate",
         "AuthServerAllowlist": "*.example.com"

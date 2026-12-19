@@ -292,6 +292,11 @@
           <p>To check that a device has the policies, open <code>chrome://policy</code> in the browser there.</p>
         </details>
         <details>
+          <summary>Settings eLux sets itself</summary>
+          <p>eLux puts its own policy files in the managed folder too, for example the extension block, the <code>file://</code> block, and the proxy, single sign-on and home page settings of each application in Scout. With UniconOS as the target, these settings carry an <span class="tag elux">eLux</span> tag, and the summary warns when your file sets one of them to another value.</p>
+          <p>Chrome reads every file in the folder in name order, and when two files set the same policy, the file whose name sorts last wins. eLux's files start with <code>unicon_</code> and <code>google_chrome_</code>, so with the default file name eLux's own values are used. Set those in Scout, or give your file a name that sorts later (for example <code>zz-chrome-policies.json</code>) only if you mean to replace eLux's value.</p>
+        </details>
+        <details>
           <summary>Keyboard shortcuts</summary>
           <ul class="keys">
             <li><kbd>/</kbd> search settings</li>

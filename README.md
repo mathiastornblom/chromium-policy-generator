@@ -126,7 +126,7 @@ A plain JSON object of policy names and values, which is what Chromium and Googl
 | Chromium | `/setup/chromium/managed/` |
 | Google Chrome | `/setup/google-chrome/managed/` |
 
-The Google Chrome folder is not in Unicon's public documentation; check on a device that Google Chrome picks it up (`chrome://policy`) before rolling it out. The steps below use the Chromium folder; for Google Chrome, use `/setup/google-chrome/managed/` instead.
+The Google Chrome folder is the one eLux's own Chrome scripts use. The steps below use the Chromium folder; for Google Chrome, use `/setup/google-chrome/managed/` instead.
 
 On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. You can upload one file with all settings, or several files (for example one per topic); they all go in the same folder, and Chromium combines them. Settings in this folder are applied as mandatory, so users can't change them.
 
@@ -134,7 +134,19 @@ On UniconOS, every Chromium policy file goes to **`/setup/chromium/managed/`**. 
 2. Add each downloaded `.json` file as a source, with a destination in `/setup/chromium/managed/`, for example `/setup/chromium/managed/policies.json`.
 3. Restart the devices. Open `chrome://policy` in the browser to check the active policies.
 
-Don't put the same policy in two files with different values: the browser does not say which one wins.
+When two files in the folder set the same policy, the browser uses the file whose name sorts last, and it doesn't merge lists across files. Avoid setting one policy in two of your own files.
+
+### Settings eLux sets itself
+
+eLux puts its own files in `/setup/google-chrome/managed/` too: `unicon_default_settings.json`, `unicon_extension_blocklist.json` (all extensions blocked), `unicon_url_blocklist.json` (`file://` blocked except the Downloads folder), `unicon_startup_settings.json` (proxy, single sign-on servers, download folder, local file access, home page and Home button of each application in Scout), `unicon_prompt_suppression.json` (no password and autofill prompts, when SuppressPrompts is on) and `google_chrome_memory_saver.json` (with the memory saver feature).
+
+With UniconOS as the target, the app marks these settings with an **eLux** tag (expand the row to see what eLux sets and when), and the summary tells you which value wins with your file name:
+
+- With the default name (`chrome-policies.json`), your file sorts before eLux's files, so **eLux's values win**. Set those values in Scout instead. This keeps eLux's own protections in place.
+- If you do mean to replace an eLux value, give your file a name that sorts after eLux's, for example `zz-chrome-policies.json`. The summary then lists which eLux values your file replaces.
+- With the Chrome Enterprise (CEP) feature, eLux removes its extension and `file://` blocks so the cloud console manages them. `ExtensionInstallBlocklist`, `URLBlocklist` or `URLAllowlist` in your file would override the console there.
+
+The list is in [`web/elux.json`](web/elux.json); a test checks that every policy name in it exists.
 
 ## Other Linux systems
 

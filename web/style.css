@@ -157,6 +157,7 @@ table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .tag.man { color: var(--accent); border-color: var(--accent); }
 .tag.rec { color: var(--ok, #2e7d32); border-color: var(--ok, #2e7d32); }
 .tag.dep { text-decoration: line-through; }
+.tag.elux { color: var(--text); border-style: dashed; }
 .caption { color: var(--muted); font-size: .82rem; margin-left: .5rem; }
 .level-box { margin: 0 0 .9rem; max-width: 62rem; display: flex; gap: 1.3rem; align-items: center; flex-wrap: wrap; }
 .level-box .field-label { margin: 0; }

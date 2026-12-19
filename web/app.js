@@ -11,11 +11,11 @@ const BROWSERS = { chromium: "Chromium", chrome: "Google Chrome" };
 // Where the policy files go, per target and browser.
 const TARGETS = {
   // On UniconOS / eLux every policy file goes to the browser's managed folder.
-  // /setup/google-chrome/managed/ is not in Unicon's public documentation yet.
+  // eLux's own Chrome scripts use /setup/google-chrome/managed/.
   unicon: {
     label: "UniconOS / eLux",
     chromium: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/managed/", managedOnly: true },
-    chrome: { managed: "/setup/google-chrome/managed/", recommended: "/setup/google-chrome/managed/", managedOnly: true, unverified: true },
+    chrome: { managed: "/setup/google-chrome/managed/", recommended: "/setup/google-chrome/managed/", managedOnly: true },
   },
   // Usual paths of the distribution packages; they vary by distribution and packaging.
   linux: {
@@ -27,6 +27,7 @@ const TARGETS = {
 // Saved state from before the browser picker used "chromium" and "chrome" as targets.
 const OLD_TARGETS = { chromium: "linux", chrome: "linux" };
 let templates = null;
+let elux = null; // what eLux puts in the Chrome managed folder itself (web/elux.json)
 let currentMajor = 0;
 let ready = false; // set once saved selections are restored, so startup doesn't overwrite them
 let uid = 0;
@@ -283,7 +284,9 @@ function buildRow(p) {
   const review = el("span", "tag review", "check value");
   review.title = "This value came from a template as an example. Edit it to fit your environment.";
   review.hidden = true;
-  tdN.append(review, el("span", "caption", p.def.caption));
+  const eluxTag = el("span", "tag elux", "eLux");
+  eluxTag.hidden = true;
+  tdN.append(review, eluxTag, el("span", "caption", p.def.caption));
   const lock = el("span", "lock");
   lock.innerHTML = LOCK_SVG;
   lock.hidden = true;
@@ -308,7 +311,7 @@ function buildRow(p) {
   dtd.append(dt);
   detail.append(el("td"), el("td"), dtd);
 
-  Object.assign(p, { tr, detail, cb, lock, reviewTag: review, nameCell: tdN, dt, valueCell: tdV, levelCell: tdL, actions: tdA, quick });
+  Object.assign(p, { tr, detail, cb, lock, reviewTag: review, eluxTag, nameCell: tdN, dt, valueCell: tdV, levelCell: tdL, actions: tdA, quick });
   tr.addEventListener("mouseenter", (e) => showLockTip(p, e));
   tr.addEventListener("mousemove", moveLockTip);
   tr.addEventListener("mouseleave", hideLockTip);
@@ -353,6 +356,10 @@ function fillDescription(box, p, short) {
       box.append(el("p", null, para));
     }
   }
+  const ex = eluxSets(p.name);
+  if (ex.length) box.append(el("p", "msg info", "eLux sets this itself: " + ex.map(eluxLine).join("; ") + ". Of two files that set it, Chrome uses the one whose name sorts last."));
+  if (elux && onUnicon() && elux.related[p.name]) box.append(el("p", "msg info", elux.related[p.name]));
+  if (elux && onUnicon() && elux.cep.includes(p.name)) box.append(el("p", "msg info", CEP_NOTE));
   const hits = lockHits(p);
   if (hits.length) box.append(el("p", "msg warn", lockMessage(hits)));
   else if (def.locks) box.append(el("p", "muted", "Has no effect when: " + def.locks.map(lockCondition).join(" · ")));
@@ -376,6 +383,9 @@ function refreshRow(p) {
   p.cb.checked = p.enabled;
   p.tr.classList.toggle("on", p.enabled);
   p.reviewTag.hidden = !(p.enabled && p.review);
+  const ex = eluxSets(p.name);
+  p.eluxTag.hidden = !ex.length;
+  p.eluxTag.title = ex.length ? "eLux sets this itself: " + ex.map(eluxLine).join("; ") : "";
   const s = summarize(p);
   p.valueCell.textContent = s.text;
   p.valueCell.title = s.title;
@@ -595,6 +605,37 @@ function buildOutput() {
 
 const oneFile = () => $("fileMode").value === "one";
 
+// ---------- what eLux sets itself ----------
+const onUnicon = () => $("target").value === "unicon";
+
+// eluxSets lists the eLux files that set a policy, when the target is UniconOS.
+function eluxSets(name) {
+  if (!elux || !onUnicon()) return [];
+  return elux.files.filter((f) => name in f.keys).map((f) => ({
+    file: f.file,
+    value: f.keys[name],
+    when: (f.details && f.details[name]) || f.when,
+  }));
+}
+
+const CEP_NOTE = "With the Chrome Enterprise (CEP) feature, eLux removes its own extension and file:// blocks so that the cloud console manages them. A value in your file overrides the console, because policy on the device outranks cloud policy.";
+
+const eluxLine = (e) => `${e.file}${e.value === null ? "" : " sets " + JSON.stringify(e.value)}, ${e.when}`;
+
+// eluxClashes finds selected settings that eLux also sets to another value, and
+// which file wins: Chrome reads the folder in name order and the last file wins.
+function eluxClashes(rows) {
+  const out = [];
+  for (const p of rows) {
+    if (!p.supported) continue;
+    const es = eluxSets(p.name).filter((e) => e.value === null || JSON.stringify(e.value) !== JSON.stringify(p.value));
+    if (!es.length) continue;
+    const mine = fileName(oneFile() ? "mandatory" : p.level);
+    out.push({ name: p.name, es, mine, wins: es.every((e) => mine > e.file) });
+  }
+  return out;
+}
+
 const filePrefix = () => (state.browser === "chrome" ? "chrome" : "chromium");
 const defaultFileName = (level) => `${filePrefix()}-${level === "mandatory" ? "policies" : "recommended"}.json`;
 
@@ -685,7 +726,6 @@ function renderSummary() {
   let note = t.managedOnly
     ? `Upload every file to ${t.managed} on the devices with Scout (Files configured for transfer). You can upload one file or several; they all go in the same folder.`
     : `${BROWSERS[state.browser]} reads mandatory settings from the managed folder and recommended settings from the recommended folder. These are the usual paths of the distribution packages; they vary by distribution and packaging (for example snap or Flatpak builds).`;
-  if (t.unverified) note += ` Note: ${t.managed} is not in Unicon's public documentation; check on a device that Google Chrome reads it.`;
   $("targetNote").textContent = note;
 
   const msgs = [];
@@ -698,6 +738,15 @@ function renderSummary() {
   if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. ${BROWSERS[state.browser]} ignores them; remove them or change the other setting.` });
   const toReview = rows.filter((p) => p.review).map((p) => p.name);
   if (toReview.length) msgs.push({ level: "warn", text: `Example values from a template, check them before you use the file: ${toReview.join(", ")}.` });
+  const clashes = eluxClashes(rows);
+  const pkg = state.browser === "chrome" ? "" : " (as eLux's Google Chrome package does)";
+  const lost = clashes.filter((c) => !c.wins);
+  const won = clashes.filter((c) => c.wins);
+  const list = (cs) => cs.map((c) => `${c.name} (${c.es.map(eluxLine).join("; ")})`).join(", ");
+  if (lost.length) msgs.push({ level: "warn", text: `eLux sets these itself${pkg}, in files whose names sort after ${lost[0].mine}, so eLux's value is used and yours is ignored: ${list(lost)}. Set them in Scout instead. If you do mean to replace eLux's value, give your file a name that sorts after eLux's files, for example zz-${lost[0].mine}.` });
+  const cep = elux && onUnicon() ? rows.filter((p) => p.supported && elux.cep.includes(p.name)).map((p) => p.name) : [];
+  if (cep.length) msgs.push({ level: "info", text: `On eLux devices with the Chrome Enterprise (CEP) feature, ${cep.join(", ")} in your file ${cep.length > 1 ? "override" : "overrides"} the cloud console. Leave ${cep.length > 1 ? "them" : "it"} out of the file for those devices.` });
+  if (won.length) msgs.push({ level: "info", text: `Your file replaces values that eLux sets itself${pkg}, because its name sorts after eLux's files: ${list(won)}. Check that this is what you want.` });
   if (chromeOnly.length) msgs.push({ level: "info", text: `Not included, only works in Google Chrome: ${chromeOnly.join(", ")}. They stay selected; pick Google Chrome as the browser to include them.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
   msgs.push({ level: "ok", text: one ? `${nm} settings in the file.` : `${nm} mandatory and ${nr} recommended settings.` });
@@ -963,6 +1012,8 @@ function templateCard(t) {
   card.append(el("div", "tpl-meta", meta.join(" · ")));
   if (t.review && t.review.length) card.append(el("p", "msg warn", `Change before use: ${t.review.join(", ")}.`));
   if (t.notes) card.append(el("p", "muted", t.notes));
+  const byElux = tplEntries(t).map(([n]) => n).filter((n) => eluxSets(n).length);
+  if (byElux.length) card.append(el("p", "msg info", `eLux sets some of these itself: ${byElux.join(", ")}. The summary shows which value is used.`));
   if (fits) {
     const c = tplCheck(t);
     const skip = [];
@@ -1334,7 +1385,7 @@ function wire() {
     $("sortIcon").textContent = state.sortAsc ? "↑" : "↓";
     renderTable();
   });
-  $("target").addEventListener("change", () => { renderSummary(); save(); });
+  $("target").addEventListener("change", () => { renderSummary(); renderTable(); save(); });
   $("fileMode").addEventListener("change", () => { renderSummary(); save(); });
   for (const id of ["filenameManaged", "filenameRecommended"]) {
     $(id).addEventListener("input", renderSummary);
@@ -1460,6 +1511,7 @@ function welcome(firstRun) {
   if (saved.fileRecommended) $("filenameRecommended").value = saved.fileRecommended;
   try {
     const communityLoad = loadCommunity(false);
+    try { elux = await (await fetch("/elux.json")).json(); } catch (_) { elux = null; }
     render(await loadTemplates(false), saved.sel || {});
     ready = true;
     save();
