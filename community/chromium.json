@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "browser": "chromium",
+  "templates": [
+    {
+      "id": "chrome-no-google-account-or-ai",
+      "name": "Google Chrome: no Google sign-in, sync or AI",
+      "description": "For Google Chrome only. Turns off browser sign-in and sync, AI Mode and the generative AI helpers (Help me write, Tab compare, Create themes, AI in Autofill and DevTools), and stops Chrome from downloading the on-device AI model.",
+      "tags": [
+        "Google Chrome",
+        "AI",
+        "privacy"
+      ],
+      "author": "mathiastornblom",
+      "browsers": [
+        "chrome"
+      ],
+      "policies": {
+        "AIModeSettings": 1,
+        "AutofillGenAiSettings": 2,
+        "BrowserSignin": 0,
+        "BuiltInAIAPIsEnabled": false,
+        "CreateThemesSettings": 2,
+        "DevToolsGenAiSettings": 2,
+        "GenAILocalFoundationalModelSettings": 1,
+        "HelpMeWriteSettings": 2,
+        "SyncDisabled": true,
+        "TabCompareSettings": 2,
+        "ThirdPartyAiChatSettings": 1
+      }
+    },
+    {
+      "id": "kiosk-single-web-app",
+      "name": "Kiosk: one web app",
+      "description": "Opens one web address at start and on the Home button, and keeps users from wandering off: no incognito, guest mode or extra profiles, no developer tools, no downloads, no bookmark editing, and no local files. Change the example address before you use it.",
+      "tags": [
+        "kiosk",
+        "thin client",
+        "web app"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "HomepageLocation",
+        "RestoreOnStartupURLs",
+        "URLBlocklist"
+      ],
+      "policies": {
+        "BookmarkBarEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "DeveloperToolsAvailability": 2,
+        "DownloadRestrictions": 3,
+        "EditBookmarksEnabled": false,
+        "HomepageIsNewTabPage": false,
+        "HomepageLocation": "https://intranet.example.com/",
+        "IncognitoModeAvailability": 1,
+        "PasswordManagerEnabled": false,
+        "RestoreOnStartup": 4,
+        "RestoreOnStartupURLs": [
+          "https://intranet.example.com/"
+        ],
+        "ShowHomeButton": true,
+        "TaskManagerEndProcessEnabled": false,
+        "URLBlocklist": [
+          "file://*"
+        ]
+      }
+    },
+    {
+      "id": "privacy-less-data",
+      "name": "Privacy: send less data",
+      "description": "Turns off features that send typing, browsing or usage data to outside services: search suggestions, URL-keyed data collection, the spelling web service, network prediction, alternate error pages, and usage reports. Also blocks third-party cookies.",
+      "tags": [
+        "privacy",
+        "GDPR"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "AlternateErrorPagesEnabled": false,
+        "BlockThirdPartyCookies": true,
+        "DomainReliabilityAllowed": false,
+        "MetricsReportingEnabled": false,
+        "NetworkPredictionOptions": 2,
+        "PaymentMethodQueryEnabled": false,
+        "SearchSuggestEnabled": false,
+        "ShoppingListEnabled": false,
+        "SpellCheckServiceEnabled": false,
+        "UrlKeyedAnonymizedDataCollectionEnabled": false
+      }
+    },
+    {
+      "id": "security-baseline",
+      "name": "Security baseline",
+      "description": "Standard Safe Browsing, blocks dangerous downloads and pop-ups, upgrades plain HTTP to HTTPS, keeps every site in its own process, turns off remote debugging, and blocks all extensions. Add the extensions you need to ExtensionInstallAllowlist, or change the blocklist.",
+      "tags": [
+        "security",
+        "hardening",
+        "baseline"
+      ],
+      "author": "mathiastornblom",
+      "review": [
+        "ExtensionInstallBlocklist"
+      ],
+      "policies": {
+        "DefaultPopupsSetting": 2,
+        "DownloadRestrictions": 1,
+        "ExtensionInstallBlocklist": [
+          "*"
+        ],
+        "HttpsUpgradesEnabled": true,
+        "RemoteDebuggingAllowed": false,
+        "SafeBrowsingProtectionLevel": 1,
+        "SitePerProcess": true
+      }
+    },
+    {
+      "id": "shared-pc-no-traces",
+      "name": "Shared PC: nothing left behind",
+      "description": "For devices that many people use in turn. Every session starts with a fresh profile that is deleted when the browser closes, and the browser never offers to store passwords or form data.",
+      "tags": [
+        "shared device",
+        "privacy",
+        "thin client"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "ForceEphemeralProfiles": true,
+        "ImportAutofillFormData": false,
+        "ImportSavedPasswords": false,
+        "PasswordManagerEnabled": false
+      }
+    },
+    {
+      "id": "thin-client-baseline",
+      "name": "Thin client baseline",
+      "description": "A calm starting point for shared thin clients: no default-browser prompt, no saved or imported passwords, no extra profiles or guest mode, no apps running in the background, and no usage reports.",
+      "tags": [
+        "thin client",
+        "UniconOS",
+        "baseline"
+      ],
+      "author": "mathiastornblom",
+      "policies": {
+        "BackgroundModeEnabled": false,
+        "BrowserAddPersonEnabled": false,
+        "BrowserGuestModeEnabled": false,
+        "DefaultBrowserSettingEnabled": false,
+        "ImportAutofillFormData": false,
+        "ImportSavedPasswords": false,
+        "MetricsReportingEnabled": false,
+        "PasswordManagerEnabled": false,
+        "SuppressUnsupportedOSWarning": true
+      },
+      "recommended": {
+        "ShowHomeButton": true
+      }
+    }
+  ]
+}

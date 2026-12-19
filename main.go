@@ -43,6 +43,7 @@ func main() {
 	offline := flag.Bool("offline", false, "do not download the policy templates; use the copy built into this program")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.StringVar(&templatesURL, "templates-url", defaultTemplatesURL, "where to download policy_templates.zip from")
+	flag.StringVar(&communityURL, "community-url", defaultCommunityURL, "where to download the community templates index from")
 	flag.Parse()
 
 	if *showVersion {
@@ -51,6 +52,7 @@ func main() {
 	}
 
 	cache := &templatesCache{}
+	community := &communityCache{}
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
 		log.Fatal(err)
@@ -84,6 +86,21 @@ func main() {
 		s.Offline = s.Offline || *offline
 		json.NewEncoder(w).Encode(s)
 	})
+	mux.HandleFunc("/api/community-templates", func(w http.ResponseWriter, r *http.Request) {
+		res, err := community.get(*offline, r.URL.Query().Get("refresh") == "1")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		data, err := jsonMarshal(res)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(data)
+	})
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"version": version, "offline": *offline})
@@ -103,6 +120,7 @@ func main() {
 
 	// Start downloading the templates now, so the page has them sooner.
 	go cache.get(*offline, false)
+	go community.get(*offline, false)
 
 	fmt.Printf("Chromium & Google Chrome Policy Generator %s\n", version)
 	fmt.Printf("Open %s in your browser. Press Ctrl+C to quit.\n", url)
