@@ -11,7 +11,7 @@ const BROWSERS = { chromium: "Chromium", chrome: "Google Chrome" };
 // Where the policy files go, per target and browser.
 const TARGETS = {
   // On UniconOS / eLux every policy file goes to the browser's managed folder.
-  // eLux's own Chrome scripts use /setup/google-chrome/managed/.
+  // eLux's own browser scripts use /setup/google-chrome/managed/ and /setup/chromium/managed/.
   unicon: {
     label: "UniconOS / eLux",
     chromium: { managed: "/setup/chromium/managed/", recommended: "/setup/chromium/managed/", managedOnly: true },
@@ -27,7 +27,7 @@ const TARGETS = {
 // Saved state from before the browser picker used "chromium" and "chrome" as targets.
 const OLD_TARGETS = { chromium: "linux", chrome: "linux" };
 let templates = null;
-let elux = null; // what eLux puts in the Chrome managed folder itself (web/elux.json)
+let elux = null; // what eLux puts in the browser's managed folder itself (web/elux.json)
 let currentMajor = 0;
 let ready = false; // set once saved selections are restored, so startup doesn't overwrite them
 let uid = 0;
@@ -357,9 +357,10 @@ function fillDescription(box, p, short) {
     }
   }
   const ex = eluxSets(p.name);
-  if (ex.length) box.append(el("p", "msg info", "eLux sets this itself: " + ex.map(eluxLine).join("; ") + ". Of two files that set it, Chrome uses the one whose name sorts last."));
-  if (elux && onUnicon() && elux.related[p.name]) box.append(el("p", "msg info", elux.related[p.name]));
-  if (elux && onUnicon() && elux.cep.includes(p.name)) box.append(el("p", "msg info", CEP_NOTE));
+  if (ex.length) box.append(el("p", "msg info", "eLux sets this itself: " + ex.map(eluxLine).join("; ") + ". Of two files that set it, " + BROWSERS[state.browser] + " uses the one whose name sorts last."));
+  const rel = eluxRelated(p.name);
+  if (rel) box.append(el("p", "msg info", rel));
+  if (eluxCep(p.name)) box.append(el("p", "msg info", CEP_NOTE));
   const hits = lockHits(p);
   if (hits.length) box.append(el("p", "msg warn", lockMessage(hits)));
   else if (def.locks) box.append(el("p", "muted", "Has no effect when: " + def.locks.map(lockCondition).join(" · ")));
@@ -608,10 +609,17 @@ const oneFile = () => $("fileMode").value === "one";
 // ---------- what eLux sets itself ----------
 const onUnicon = () => $("target").value === "unicon";
 
-// eluxSets lists the eLux files that set a policy, when the target is UniconOS.
+// eluxFiles lists the files that eLux's package for the chosen browser puts in
+// the managed folder, when the target is UniconOS.
+const eluxFiles = () => (elux && onUnicon() ? elux.files.filter((f) => f.browser === state.browser) : []);
+// eluxRelated is a note about how eLux's package for the chosen browser affects a policy.
+const eluxRelated = (name) => (elux && onUnicon() && (elux.related[state.browser] || {})[name]) || "";
+// The Chrome Enterprise (CEP) feature only exists in eLux's Google Chrome package.
+const eluxCep = (name) => !!elux && onUnicon() && state.browser === "chrome" && elux.cep.includes(name);
+
+// eluxSets lists the eLux files that set a policy.
 function eluxSets(name) {
-  if (!elux || !onUnicon()) return [];
-  return elux.files.filter((f) => name in f.keys).map((f) => ({
+  return eluxFiles().filter((f) => name in f.keys).map((f) => ({
     file: f.file,
     value: f.keys[name],
     when: (f.details && f.details[name]) || f.when,
@@ -746,20 +754,19 @@ function renderSummary() {
   if (locked.length) msgs.push({ level: "warn", text: `${locked.length} selected setting(s) have no effect because another selected setting overrides them: ${locked.map((p) => `${p.name} (by ${lockHits(p).map((h) => h.by).join(", ")})`).join(", ")}. ${BROWSERS[state.browser]} ignores them; remove them or change the other setting.` });
   const toReview = rows.filter((p) => p.review).map((p) => p.name);
   if (toReview.length) msgs.push({ level: "warn", text: `Example values from a template, check them before you use the file: ${toReview.join(", ")}.` });
-  const pkg = state.browser === "chrome" ? "" : " (as eLux's Google Chrome package does)";
   const lost = clashes.filter((c) => !c.wins);
   const won = clashes.filter((c) => c.wins);
   const list = (cs) => cs.map((c) => `${c.name} (${c.es.map(eluxLine).join("; ")})`).join(", ");
   if (lost.length) msgs.push({ level: "warn",
-    text: `eLux sets these itself${pkg}. Chrome reads the files in the folder in name order and the last one wins, and eLux's files sort after ${[...new Set(lost.map((c) => c.mine))].join(" and ")}, so eLux's value is used and yours is ignored: ${list(lost)}. To use your values, give your file a name that sorts after eLux's files. To keep eLux's, remove them from your file or set them in Scout.`,
+    text: `eLux sets these itself. ${BROWSERS[state.browser]} reads the files in the folder in name order and the last one wins, and eLux's files sort after ${[...new Set(lost.map((c) => c.mine))].join(" and ")}, so eLux's value is used and yours is ignored: ${list(lost)}. To use your values, give your file a name that sorts after eLux's files. To keep eLux's, remove them from your file or set them in Scout.`,
     actions: [
       { label: `Use my values: rename to ${overrideName(lost[0].mine)}`, fn: () => renameForElux(lost, overrideName) },
       { label: `Keep eLux's: remove ${lost.length > 1 ? "these" : "it"} from my file`, fn: () => { for (const c of lost) policies.get(c.name).enabled = false; changed(); } },
     ] });
-  const cep = elux && onUnicon() ? rows.filter((p) => p.supported && elux.cep.includes(p.name)).map((p) => p.name) : [];
+  const cep = rows.filter((p) => p.supported && eluxCep(p.name)).map((p) => p.name);
   if (cep.length) msgs.push({ level: "info", text: `On eLux devices with the Chrome Enterprise (CEP) feature, ${cep.join(", ")} in your file ${cep.length > 1 ? "override" : "overrides"} the cloud console. Leave ${cep.length > 1 ? "them" : "it"} out of the file for those devices.` });
   if (won.length) msgs.push({ level: "warn",
-    text: `Your file overrides values that eLux sets itself${pkg}, because its name sorts after eLux's files: ${list(won)}. Make sure that's what you want, and check the result in chrome://policy on a device.`,
+    text: `Your file overrides values that eLux sets itself, because its name sorts after eLux's files: ${list(won)}. Make sure that's what you want, and check the result in chrome://policy on a device.`,
     actions: [{ label: `Let eLux's values win: rename to ${deferName(won[0].mine)}`, fn: () => renameForElux(won, deferName) }] });
   if (chromeOnly.length) msgs.push({ level: "info", text: `Not included, only works in Google Chrome: ${chromeOnly.join(", ")}. They stay selected; pick Google Chrome as the browser to include them.` });
   if (warnings.length) msgs.push({ level: "warn", text: `Selected but not available in ${PLATFORMS[state.platform]} ${versionLabel()}, so left out: ${warnings.join(", ")}` });
@@ -786,7 +793,7 @@ const ELUX_PREFIX = /^(zz|aa)[-_]/i;
 const overrideName = (name) => "zz-" + name.replace(ELUX_PREFIX, "");
 function deferName(name) {
   const base = name.replace(ELUX_PREFIX, "");
-  const first = elux ? elux.files.map((f) => f.file).sort()[0] : "g";
+  const first = eluxFiles().map((f) => f.file).sort()[0] || "g";
   return base < first ? base : "aa-" + base;
 }
 

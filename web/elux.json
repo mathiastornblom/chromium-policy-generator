@@ -1,8 +1,9 @@
 {
-  "about": "Policy files that eLux puts in /setup/google-chrome/managed/ itself, from the eLux Google Chrome package. Chrome reads every file in the folder in name order; when two files set the same policy, the file whose name sorts last wins.",
+  "about": "Policy files that eLux puts in the browser's managed folder itself: /setup/google-chrome/managed/ from the eLux Google Chrome package, /setup/chromium/managed/ from the eLux Chromium package. Each file says which browser it belongs to. The browser reads every file in the folder in name order; when two files set the same policy, the file whose name sorts last wins.",
   "files": [
     {
       "file": "unicon_default_settings.json",
+      "browser": "chrome",
       "when": "always",
       "keys": {
         "GSSAPILibraryName": "/usr/lib/x86_64-linux-gnu/libgssapi.so.3",
@@ -11,6 +12,7 @@
     },
     {
       "file": "unicon_extension_blocklist.json",
+      "browser": "chrome",
       "when": "unless the Chrome Enterprise (CEP) feature is installed, which hands extensions to the cloud",
       "keys": {
         "ExtensionInstallBlocklist": ["*"]
@@ -18,6 +20,7 @@
     },
     {
       "file": "unicon_url_blocklist.json",
+      "browser": "chrome",
       "when": "unless the Chrome Enterprise (CEP) feature is installed, which hands URL filtering to the cloud",
       "keys": {
         "URLBlocklist": ["file://*"],
@@ -26,6 +29,7 @@
     },
     {
       "file": "unicon_startup_settings.json",
+      "browser": "chrome",
       "when": "each time an eLux application starts Chrome, from the application's settings in Scout",
       "keys": {
         "ProxySettings": null,
@@ -55,6 +59,7 @@
     },
     {
       "file": "unicon_prompt_suppression.json",
+      "browser": "chrome",
       "when": "when SuppressPrompts is on in the device's browser settings",
       "keys": {
         "PasswordManagerEnabled": false,
@@ -68,6 +73,7 @@
     },
     {
       "file": "google_chrome_memory_saver.json",
+      "browser": "chrome",
       "when": "when the Chrome memory saver feature is installed",
       "keys": {
         "HighEfficiencyModeEnabled": true,
@@ -77,11 +83,56 @@
       "details": {
         "TotalMemoryLimitMb": "device memory minus 4 GB, at least 2048"
       }
+    },
+    {
+      "file": "unicon_default_settings.json",
+      "browser": "chromium",
+      "when": "always",
+      "keys": {
+        "ExtensionInstallBlocklist": ["*"],
+        "GSSAPILibraryName": "/usr/lib/x86_64-linux-gnu/libgssapi.so.3"
+      },
+      "ignored": {
+        "ExtensionManifestV2Availability": "also set to 2, but the policy has been removed and current Chromium ignores it"
+      }
+    },
+    {
+      "file": "unicon_startup_settings.json",
+      "browser": "chromium",
+      "when": "each time an eLux application starts Chromium, from the application's settings in Scout",
+      "keys": {
+        "ProxyMode": null,
+        "ProxyServer": null,
+        "ProxyPacUrl": null,
+        "ProxyBypassList": null,
+        "DefaultDownloadDirectory": "/home/elux/Downloads",
+        "DownloadDirectory": "/home/elux/Downloads",
+        "AuthServerAllowlist": null,
+        "PromotionalTabsEnabled": false
+      },
+      "details": {
+        "ProxyMode": "from the application's proxy settings, every time",
+        "ProxyServer": "from the application's proxy address, every time (empty for a PAC script)",
+        "ProxyPacUrl": "from the application's proxy address, when it uses a PAC script",
+        "ProxyBypassList": "from the application's proxy exceptions, every time",
+        "AuthServerAllowlist": "the system proxy host when proxy credential passthrough is on, empty otherwise"
+      },
+      "ignored": {
+        "URLBlacklist": "[\"file://*\"]: the old name of URLBlocklist, which current Chromium no longer reads, so file:// is not blocked"
+      }
     }
   ],
   "cep": ["ExtensionInstallBlocklist", "URLBlocklist", "URLAllowlist"],
   "related": {
-    "ExtensionInstallForcelist": "On eLux, Chrome may only download extensions (background networking) when ExtensionInstallForcelist or ExtensionInstallAllowlist is in the folder, so set one of them for extensions you install.",
-    "ExtensionInstallAllowlist": "On eLux, ExtensionInstallBlocklist [\"*\"] blocks every extension; list the ones you allow here. This also lets Chrome download them (background networking)."
+    "chrome": {
+      "ExtensionInstallForcelist": "On eLux, Chrome may only download extensions (background networking) when ExtensionInstallForcelist or ExtensionInstallAllowlist is in the folder, so set one of them for extensions you install.",
+      "ExtensionInstallAllowlist": "On eLux, ExtensionInstallBlocklist [\"*\"] blocks every extension; list the ones you allow here. This also lets Chrome download them (background networking)."
+    },
+    "chromium": {
+      "ExtensionInstallForcelist": "On eLux, the Chromium launcher starts Chromium with --disable-background-networking and --disable-extensions-except (only extensions loaded with --load-extension), unless it is started with --enable-remote-extensions. Extensions in this list then can't be downloaded or run.",
+      "ExtensionInstallAllowlist": "On eLux, unicon_default_settings.json blocks every extension (ExtensionInstallBlocklist [\"*\"]), and the Chromium launcher disables extensions not loaded with --load-extension unless it is started with --enable-remote-extensions.",
+      "URLBlocklist": "eLux's Chromium launcher tries to block file:// with the old name URLBlacklist, which current Chromium ignores. Set file://* here if you want local files blocked.",
+      "ProxySettings": "eLux's Chromium launcher writes each application's proxy with the older single policies (ProxyMode, ProxyServer, ProxyPacUrl, ProxyBypassList) in unicon_startup_settings.json."
+    }
   }
 }

@@ -140,6 +140,10 @@ When two files in the folder set the same policy, the browser uses the file whos
 
 eLux puts its own files in `/setup/google-chrome/managed/` too: `unicon_default_settings.json`, `unicon_extension_blocklist.json` (all extensions blocked), `unicon_url_blocklist.json` (`file://` blocked except the Downloads folder), `unicon_startup_settings.json` (proxy, single sign-on servers, download folder, local file access, home page and Home button of each application in Scout), `unicon_prompt_suppression.json` (no password and autofill prompts, when SuppressPrompts is on) and `google_chrome_memory_saver.json` (with the memory saver feature).
 
+eLux's Chromium package uses `/setup/chromium/managed/` and has fewer files: `unicon_default_settings.json` (all extensions blocked, the Kerberos library) and `unicon_startup_settings.json` (proxy, download folder and the proxy's single sign-on server for each application in Scout). Its launcher also turns off background networking and every extension that isn't loaded with `--load-extension`, unless Chromium is started with `--enable-remote-extensions`. It still writes two policies that current Chromium no longer reads: `URLBlacklist` (so `file://` is **not** blocked; set `URLBlocklist` yourself if you want that) and `ExtensionManifestV2Availability`.
+
+The app shows the list for the browser you picked.
+
 With UniconOS as the target, the app marks these settings with an **eLux** tag (expand the row to see what eLux sets and when), and the summary tells you which value wins with your file name:
 
 - With the default name (`chrome-policies.json`), your file sorts before eLux's files, so **eLux's values win**. Set those values in Scout instead. This keeps eLux's own protections in place.
@@ -147,7 +151,7 @@ With UniconOS as the target, the app marks these settings with an **eLux** tag (
 - The summary marks each such setting **eLux wins** or **overrides eLux**, and its message has buttons to rename the file either way (**Use my values** / **Let eLux's values win**) or to remove the settings from your file. With separate files for the two levels, only the file that holds the setting is renamed.
 - With the Chrome Enterprise (CEP) feature, eLux removes its extension and `file://` blocks so the cloud console manages them. `ExtensionInstallBlocklist`, `URLBlocklist` or `URLAllowlist` in your file would override the console there.
 
-The list is in [`web/elux.json`](web/elux.json); a test checks that every policy name in it exists.
+The list is in [`web/elux.json`](web/elux.json), one entry per file and browser; a test checks that every policy name in it exists, and that the old names eLux still writes really are gone.
 
 ## Other Linux systems
 
