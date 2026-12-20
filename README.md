@@ -164,6 +164,10 @@ Choose *Other Linux* as the target in the summary, and *Separate files* if you u
 
 Paths vary by distribution and packaging. Snap and Flatpak builds in particular read policies from other places (the Ubuntu Chromium snap, for example, uses `/etc/chromium-browser/policies/managed/`), and a distribution may patch the path. Check your package's documentation, and open `chrome://policy` to confirm the browser loaded your file.
 
+## New versions
+
+When the program starts, it asks GitHub (`api.github.com`) once whether a newer release is out. If there is one, a banner at the top names the new version and links to its download page. **What's new** opens the release notes of every release since the one you run, so you can see which features and fixes you would get. **✕** hides the banner until an even newer version comes out. The check is skipped with `-offline` or `-no-update-check`, and if GitHub can't be reached the program says nothing and works as usual.
+
 ## Command-line options
 
 ```
@@ -173,6 +177,8 @@ Paths vary by distribution and packaging. Snap and Flatpak builds in particular 
 -templates-url   where to download policy_templates.zip from (default: Google's official URL), for example a local mirror
 -community-url   where to download the community templates from (default: the chromium/index.json of browser-policy-templates), for example a fork
 -sources-url     where to download the list of other template repositories from (default: sources.json of browser-policy-templates)
+-no-update-check do not ask GitHub whether a newer version of this program is out
+-releases-url    where to ask for the list of releases (default: this repository's GitHub releases API)
 -version         print the version and exit
 ```
 

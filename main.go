@@ -42,8 +42,10 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "do not open a web browser automatically")
 	offline := flag.Bool("offline", false, "do not download the policy templates; use the copy built into this program")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	noUpdateCheck := flag.Bool("no-update-check", false, "do not ask GitHub whether a newer version of this program is out")
 	flag.StringVar(&templatesURL, "templates-url", defaultTemplatesURL, "where to download policy_templates.zip from")
 	flag.StringVar(&communityURL, "community-url", defaultCommunityURL, "where to download the community templates index from")
+	flag.StringVar(&releasesURL, "releases-url", defaultReleasesURL, "where to ask for the list of releases of this program")
 	flag.StringVar(&sourcesURL, "sources-url", defaultSourcesURL, "where to download the list of other template repositories from")
 	flag.Parse()
 
@@ -54,6 +56,14 @@ func main() {
 
 	cache := &templatesCache{}
 	community := &communityCache{}
+	updates := &updateChecker{}
+	updateSkip := ""
+	switch {
+	case *offline:
+		updateSkip = "offline mode"
+	case *noUpdateCheck:
+		updateSkip = "turned off with -no-update-check"
+	}
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
 		log.Fatal(err)
@@ -108,6 +118,17 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]any{"version": version, "offline": *offline})
 	})
 
+	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) {
+		data, err := jsonMarshal(updates.get(version, updateSkip))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(data)
+	})
+
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil && *addr == defaultAddr {
 		// The usual port is busy (maybe another copy is running): pick any free port.
@@ -123,6 +144,7 @@ func main() {
 	// Start downloading the templates now, so the page has them sooner.
 	go cache.get(*offline, false)
 	go community.get(*offline, false)
+	go updates.get(version, updateSkip)
 
 	fmt.Printf("Chromium & Google Chrome Policy Generator %s\n", version)
 	fmt.Printf("Open %s in your browser. Press Ctrl+C to quit.\n", url)
